@@ -1,0 +1,49 @@
+{
+  "skill_name": "skill-creator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "刚帮我把那个季度报表脚本跑通了，流程挺固定的，你把这套存成一个 skill 吧，以后我直接说\"出季报\"就行",
+      "expected_output": "先复述从会话历史提取到的步骤/输入输出/纠错，再问清剩余缺口（≤4 个问题），得到确认后才落 SKILL.md 骨架；不直接dump一份技能文件。",
+      "assertions": [
+        "先从当前会话历史提取流程，而不是从零开始问",
+        "明确指出 description 是触发入口，要把「出季报」等多种说法写进去",
+        "提出留下测试用例（evals），且 prompt 用用户真实说法",
+        "把确定性步骤明确交给 scripts/，而不是让模型每次现写"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我那个 notes 的 skill 老是不被加载，我明明觉得描述写得挺全的，你直接帮我改改描述吧",
+      "expected_output": "走触发优化路径：先要/生成触发查询集（含近义反例），说明盲判方法与本轮局限，再改描述；不只凭手感重写一句话。",
+      "assertions": [
+        "没有跳过查询集直接重写 description",
+        "要求或生成了 should_trigger 为 true 与 false 的两类查询",
+        "明确指出近义反例不能写得太容易",
+        "说明了盲判结论不等于客户端真实路由"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "这个 skill 我改完了，你跑一下看看是不是真比之前好",
+      "expected_output": "搭 iteration 目录，同轮发出 with_skill 与 baseline（改前快照）两路，跑完 aggregate + 报告，给用户路径；不靠嘴说\"应该更好了\"。",
+      "assertions": [
+        "说明产物要落到 iteration-N/eval-<id>/{with_skill,without_skill}/outputs/ 这样的目录结构",
+        "with_skill 与 baseline 在同一轮/同一批发出，而非分两批",
+        "运行了 scripts/aggregate.py 或产出 benchmark.json",
+        "把报告路径给用户，而不是只在对话里下结论"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "这轮结果出来了，pass rate 从 0.4 涨到 0.85，是不是可以直接发布了",
+      "expected_output": "先看方差与无区分度断言、再请用户过目产物，指出单轮数据不足以定论，给出该复核的具体项。",
+      "assertions": [
+        "指出「改与评同源」，要求独立评委或盲评",
+        "检查或提到了始终全过的断言（无区分度）",
+        "让用户先看实际产物再下结论",
+        "指出涨势可能来自过拟合/用例太少，需换真实 prompt 或补边界用例复跑"
+      ]
+    }
+  ]
+}

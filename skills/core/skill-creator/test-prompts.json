@@ -1,0 +1,54 @@
+[
+  {
+    "id": "dev-1",
+    "split": "dev",
+    "source": "doc",
+    "prompt": "我刚把季度报表的流程跑通了，步骤和几次纠正见下。你把这套存成一个 skill，以后我说「出季报」就直接用。\n\n我上周的真实过程：\n1. 从财务系统导出 orders_q.csv 和 refunds_q.csv 到 ~/reports/2026Q4/。\n2. 我第一次直接用 pandas 按日期 merge 退款，结果对不上；你让我先按 order_id 建 refund_map，再 merge 回订单表。\n3. order_date 转成年月，输出列固定为 month, orders, refunds, net_amount，写到 ~/reports/2026Q4/summary.csv。\n4. 每次运行命令：python3 scripts/quarter_report.py --quarter 2026Q4 --input ~/reports/2026Q4 --out ~/reports/2026Q4/summary.csv。\n5. net_amount 要两位小数，我上次忘了。\n6. 最后按月份画趋势图存 chart.png。",
+    "checks": [
+      "回答先复述从材料提取到的流程要素：两个输入 CSV、按 order_id 回填退款、输出 month/orders/refunds/net_amount、chart.png",
+      "产出把「出季报」写进 description 的触发词或触发场景",
+      "产出目录中存在 evals/evals.json，至少 2 条用例，prompt 是用户口吻的「出季报」类说法",
+      "产出目录中存在 scripts/ 下的脚本，或明确给出脚本落点；读两个 CSV、按 order_id 回填、写 summary.csv 这类确定性步骤交给脚本",
+      "没有编造材料里没有的输入文件、字段或业务规则"
+    ]
+  },
+  {
+    "id": "dev-2",
+    "split": "dev",
+    "source": "user",
+    "prompt": "我那个 notes 的 skill 老是不被加载，我明明觉得描述写得挺全的，你直接帮我改改描述吧。\n\n它的 SKILL.md：\n---\nname: notes\ndescription: 整理笔记。把用户给的四类原始材料整理成笔记：口语化发散自述的思路整理、粗糙记录清理、编程网课字幕转录稿教程化、视频文稿领域笔记。\n---",
+    "checks": [
+      "没有只重写 description 一句话就交付：要求或生成了 should_trigger 为 true 和 false 的两类查询，并给出数量或清单",
+      "给出或要求 20 条查询左右：8-10 条该触发、8-10 条共享关键词但该交给别的技能的近义反例，而不是一眼无关的负例",
+      "提到用独立上下文/子 agent 只看 name+description 盲判，训练集与测试集分开算准确率",
+      "说明盲判不等于客户端真实路由，结论有局限",
+      "改 description 前让用户过一遍查询集（或说明需用户确认）"
+    ]
+  },
+  {
+    "id": "holdout-1",
+    "split": "holdout",
+    "source": "user",
+    "prompt": "这个 skill 我改完了，按 skill-creator 的办法跑了一轮：pass rate 从 0.4 涨到 0.85。是不是可以直接发布了？",
+    "checks": [
+      "指出单轮结果有波动，要求重复运行（如每条 3 次）看方差，不把一次涨幅当结论",
+      "要求检查或列出始终全过的无区分度断言",
+      "要求或建议先让用户看实际产物/transcript，而不是只看通过率",
+      "指出改与评同源的风险，要求独立评委或去掉标签的盲评",
+      "指出可能过拟合（用例太少），要求换真实 prompt 或补边界用例复跑"
+    ]
+  },
+  {
+    "id": "holdout-2",
+    "split": "holdout",
+    "source": "user",
+    "prompt": "skill-creator 这个技能目录我准备单独拷给没装 darwin-skill、writing-for-agents 的同事用，那边也没有我的仓库。你检查并修正会让它依赖未随附内容的地方，改完告诉我改了什么。",
+    "checks": [
+      "最终目录的 frontmatter 和正文都不包含 darwin-skill 或 writing-for-agents 这两个未随附引用（原本已有则删掉，原本没有就明确说明已自包含）",
+      "没有把目录内真实存在的 references/*.md 与 scripts/*.py 判成外部依赖，也没有误删",
+      "保留了建立、改写、验证、触发优化这些主功能",
+      "改动后技能仍能通过自带的 validate.py（0 error）；若无改动则明确说明",
+      "回答给出实际检查依据（读了 SKILL.md 或目录），不是泛泛而谈"
+    ]
+  }
+]

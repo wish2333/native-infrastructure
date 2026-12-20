@@ -1,0 +1,28 @@
+# Allowlist-only .gitignore
+# Track only the public, portable AI workspace framework.
+# Never list private directory names or local paths here.
+
+/*
+
+!.gitignore
+!.github/
+!.githooks/
+!README.md
+!LICENSE
+!AGENTS.md
+!CONTRIBUTING.md
+!CHANGELOG.md
+!bootstrap/
+!sops/
+!skills/
+!experiments/
+!docs/
+!scripts/
+
+# Keep common OS and runtime clutter out even inside allowed folders
+.DS_Store
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example

@@ -1,0 +1,68 @@
+{
+  "_meta": {
+    "schema_version": 2,
+    "origin": "reference",
+    "description": "Intent-only catalog of external skill repositories. Dynamic state (version, commit, hash, timestamps) is intentionally omitted here and owned by host lockfiles/git/CLI tools."
+  },
+  "collections": [
+    {
+      "id": "open-pstack",
+      "repo": "https://github.com/gannonh/open-pstack",
+      "skills_subdir": "plugins/pstack/skills",
+      "role": "dev",
+      "skip": [
+        "babysit",
+        "fix-ci",
+        "fix-merge-conflicts",
+        "get-pr-comments",
+        "make-pr-easy-to-review"
+      ],
+      "install_mode": "symlink-from-external-repos-dir"
+    },
+    {
+      "id": "yutto",
+      "repo": "https://github.com/yutto-dev/yutto",
+      "skills": ["bilibili-video-download"],
+      "role": "hermes",
+      "install_mode": "npx-skills"
+    },
+    {
+      "id": "darwin-skill",
+      "repo": "https://github.com/alchaincyf/darwin-skill",
+      "skills": ["darwin-skill"],
+      "role": "any",
+      "install_mode": "npx-skills"
+    },
+    {
+      "id": "vercel-labs",
+      "repo": "https://github.com/vercel-labs/skills.git",
+      "skills": ["find-skills"],
+      "role": "any",
+      "install_mode": "npx-skills"
+    },
+    {
+      "id": "nextlevelbuilder",
+      "repo": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill.git",
+      "skills": ["ui-ux-pro-max"],
+      "role": "dev",
+      "install_mode": "npx-skills"
+    },
+    {
+      "id": "humanlayer",
+      "repo": "https://github.com/humanlayer/skills.git",
+      "skills": ["show-me"],
+      "role": "any",
+      "install_mode": "npx-skills"
+    },
+    {
+      "id": "khazix-skills",
+      "repo": "https://github.com/KKKKhazix/khazix-skills",
+      "skills": {
+        "neat-freak": { "role": "any" },
+        "hv-analysis": { "role": "hermes" },
+        "khazix-writer": { "role": "any" }
+      },
+      "install_mode": "npx-skills"
+    }
+  ]
+}

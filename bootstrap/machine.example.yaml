@@ -1,0 +1,24 @@
+# Copy this file to ~/.config/ai-workspace/machine.yaml (or point AI_WORKSPACE_CONFIG to it).
+# Never commit your real machine.yaml to a public repository.
+# Store only paths and feature flags here—never API keys, tokens, or passwords.
+
+machine_id: "<device-name>"
+os: "macos" # macos | linux | windows
+
+roots:
+  ai_home: "${HOME}/AI"
+  agents_home: "${HOME}/.agents"
+  external_repos_dir: ""     # Optional: directory holding cloned external skill repos
+  vault_root: ""             # Optional: leave empty on devices without a local knowledge base
+  private_skills_repo: ""    # Optional: path to a private skills repository
+
+# Optional: path to local/private registry overlay (supports local_only & overrides)
+local_registry: "${HOME}/.config/ai-workspace/registry.local.json"
+
+# Optional: path to local private deny-patterns file for check_public_boundary.py
+deny_patterns: "${HOME}/.config/ai-workspace/deny-patterns.txt"
+
+profiles:
+  - core                     # Always enabled: portable rules & public core skills
+  # - dev                    # Enable on development machines
+  # - knowledge              # Enable on machines with vault_root configured

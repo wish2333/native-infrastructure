@@ -1,0 +1,540 @@
+{
+  "_meta": {
+    "schema_version": 1,
+    "origin": "original",
+    "description": "Portable public skill registry. Tracks core original skills, parameterized templates, and external catalog references with zero local paths.",
+    "rules": [
+      "Every active skill on a device must be declared here or in the local private registry.local.json overlay.",
+      "Local-only skills go in registry.local.json under local_only.",
+      "Local customizations of public skills go in registry.local.json under overrides (with a reason).",
+      "Run scripts/registry.py --check before any --apply."
+    ]
+  },
+  "products": {
+    "hermes": "~/.hermes/skills",
+    "claude": "~/.claude/skills",
+    "codex": "~/.codex/skills",
+    "dsh": "~/.dsh/skills",
+    "cursor": "~/.cursor/skills-cursor"
+  },
+  "roles": {
+    "hermes": [
+      "hermes"
+    ],
+    "dev": [
+      "claude",
+      "codex",
+      "dsh",
+      "cursor"
+    ],
+    "any": [
+      "hermes",
+      "claude",
+      "codex",
+      "dsh",
+      "cursor"
+    ]
+  },
+  "external_managed": {
+    "@cursor-native": "Product built-in directories; never touched by registry.py"
+  },
+  "skills": [
+    {
+      "name": "bilibili-video-download",
+      "role": "hermes",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "生活内容"
+    },
+    {
+      "name": "khazix-writer",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "写作"
+    },
+    {
+      "name": "hv-analysis",
+      "role": "hermes",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "生活内容"
+    },
+    {
+      "name": "frontend-design",
+      "role": "dev",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "开发流程"
+    },
+    {
+      "name": "ui-ux-pro-max",
+      "role": "dev",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "开发流程"
+    },
+    {
+      "name": "stageshow",
+      "role": "dev",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "开发流程"
+    },
+    {
+      "name": "impeccable",
+      "role": "dev",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "开发流程"
+    },
+    {
+      "name": "neat-freak",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "治理收尾"
+    },
+    {
+      "name": "docx",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "办公"
+    },
+    {
+      "name": "pdf",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "办公"
+    },
+    {
+      "name": "pptx",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "办公"
+    },
+    {
+      "name": "xlsx",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "办公"
+    },
+    {
+      "name": "find-docs",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "研究"
+    },
+    {
+      "name": "show-me",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "协作"
+    },
+    {
+      "name": "find-skills",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "协作"
+    },
+    {
+      "name": "darwin-skill",
+      "role": "any",
+      "origin": "reference",
+      "source": "external-catalog",
+      "tag": "协作"
+    },
+    {
+      "name": "architect",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "arena",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "automate-me",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "benchmark-checklist",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "blast-radius",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "bro",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "correct",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "create-verification-skill",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "deslop",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "figure-it-out",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "how",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "interrogate",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "maintain-verification-skill",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "no-comments",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "poteto-mode",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-attack-the-premise",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-boundary-discipline",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-build-the-lever",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-encode-lessons-in-structure",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-exhaust-the-design-space",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-experience-first",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-explain-the-number",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-fix-root-causes",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-foundational-thinking",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-guard-the-context-window",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-laziness-protocol",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-make-operations-idempotent",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-migrate-callers-then-delete-legacy-apis",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-minimize-reader-load",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-model-the-domain",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-never-block-on-the-human",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-outcome-oriented-execution",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-prove-it-works",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-redesign-from-first-principles",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-separate-before-serializing-shared-state",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-sequence-verifiable-units",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-subtract-before-you-add",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-test-behavior-not-implementation",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "principle-type-system-discipline",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "recall",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "reflect",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "setup-pstack",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "show-me-your-work",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "swarm",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "tdd",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "teach",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "technical-writing",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "thermo-nuclear-code-quality-review",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "typescript-best-practices",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "unslop",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "what-did-i-get-done",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "why",
+      "role": "dev",
+      "origin": "reference",
+      "source": "open-pstack",
+      "tag": "开发流程"
+    },
+    {
+      "name": "humanizer-zh",
+      "role": "any",
+      "origin": "original",
+      "source": "core",
+      "tag": "写作"
+    },
+    {
+      "name": "report-draft",
+      "role": "any",
+      "origin": "original",
+      "source": "core",
+      "tag": "写作"
+    },
+    {
+      "name": "skill-creator",
+      "role": "any",
+      "origin": "original",
+      "source": "core",
+      "tag": "技能自产"
+    }
+  ]
+}

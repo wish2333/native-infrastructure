@@ -1,0 +1,42 @@
+[
+  {
+    "query": "帮我把这段 AI 味太重的话改得自然一点，意思别变。",
+    "should_trigger": true
+  },
+  {
+    "query": "这篇公众号草稿读起来很机械，像模型写的，帮我审一遍那些句式。",
+    "should_trigger": true
+  },
+  {
+    "query": "删掉文里堆砌的破折号和「不是A而是B」的句式，但保留全部事实。",
+    "should_trigger": true
+  },
+  {
+    "query": "我写了一篇反思，保留我的口气，把 ChatGPT 那种腔调清掉。",
+    "should_trigger": true
+  },
+  {
+    "query": "把这段文字去过机械味，别加新事实。",
+    "should_trigger": true
+  },
+  {
+    "query": "按 STC 规则把这份技术文档改得更短更准。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这段口述整理成结构清晰的笔记。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这篇博客素材改写成 1500 字的公众号长文。",
+    "should_trigger": false
+  },
+  {
+    "query": "把这份访谈记录写成给客户的正式报告，存成 report.md。",
+    "should_trigger": false
+  },
+  {
+    "query": "检查这份 README 的结构，按 Diátaxis 调整章节。",
+    "should_trigger": false
+  }
+]
