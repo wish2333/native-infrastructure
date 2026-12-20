@@ -2,51 +2,50 @@
 origin: adapted
 ---
 
-# Rule Promotion SOP (Propose, Approve, Apply)
+# 规则晋升 SOP（提议 → 审批 → 合入）
 
-Portable, human-gated loop for turning repeated session evidence into durable rules or skill edits. Adapted from the propose/apply split in `grapeot/context-infrastructure` `periodic_jobs/ai_heartbeat/` (`74511fb`) and the review gates in pstack `/reflect` and `/automate-me` (`37a77f7`).
+人工门控的闭环流程，用于把在多次会话中重复出现的证据沉淀为持久规则或技能修改。改编自 `grapeot/context-infrastructure` `periodic_jobs/ai_heartbeat/`（`74511fb`）的 propose/apply 拆分思路，以及 `pstack` `/reflect`、`/automate-me`（`37a77f7`）的评审门禁。
 
-## When to use
+## 适用场景
 
-- A correction, preference, or workflow has shown up in more than one session and should change a durable rule or skill.
-- Not for one-off preferences, and not for adopting an external practice: those go through `experiments/`.
+- 某个纠偏、偏好或工作流在**两次及以上**会话中重复出现，值得修改持久规则或技能。
+- 不适用于一次性偏好，也不适用于引入外部新做法（后者走 `experiments/`）。
 
-## Stage 1 — Propose (no edits to protected files)
+## 阶段 1 — 提议（不修改受保护文件）
 
-1. Gather the evidence from prior sessions. If an observation log exists, read it; otherwise look up the sessions in the private archive (see `sops/session-archive.md`).
-2. Write each candidate to a private, untracked review file. One candidate carries:
-   - a `- [ ] approve` checkbox and a short title;
-   - the target file (full relative path);
-   - the exact change: added text, or before/after lines for edit or delete;
-   - the reason with its scope: when it applies and when it does not;
-   - at least one source (observation date or session file);
-   - the evidence count (how many sessions showed it).
-3. Apply the promotion threshold: cross-project or clearly recurring, seen in at least two sessions, likely to hold in six months, and not already stated in the target.
-4. Do not modify any protected rule file or the observation source in this stage. The propose run is allowed to write only the review file.
-5. Snapshot the protected files before and after the proposing run and fail the run if any hash changed. Snapshot the observation source as well; prompt-only protection was not enough in the upstream script. Keep the tree under version control so an unauthorized edit can be restored:
+1. 从观察日志或私有会话归档（见 `sops/session-archive.md`）收集证据。
+2. 把候选写入未跟踪的私有审阅文件（格式参考 `docs/examples/rule-promotion-candidate-sample.md`）。每条候选必须包含：
+   - `- [ ] approve` 勾选框与简短标题；
+   - 目标文件（完整相对路径）；
+   - 精确改动（新增原文，或修改/删除的前后对比行）；
+   - 原因与适用边界（什么时候适用、什么时候不适用）；
+   - 至少一个来源证据（日期或会话文件）；
+   - 证据次数（出现在几次会话中）。
+3. 准入门槛：跨项目或明显重复出现（至少 2 次会话）、半年后大概率仍成立、且目标文件中尚未写明。
+4. 本阶段禁止修改任何受保护规则文件或观察源，只允许写审阅候选文件。
+5. 建议在跑提议 Agent 前后对受保护目录做 SHA-256 快照比对，任何变动即判定本次提议失败：
    ```bash
    find <protected_dirs> -type f -print0 | sort -z | xargs -0 shasum -a 256 > before.sha256
-   # run the proposing agent, then:
+   # 运行提议 Agent 后：
    find <protected_dirs> -type f -print0 | sort -z | xargs -0 shasum -a 256 > after.sha256
-   diff before.sha256 after.sha256   # any output = fail the proposal run
+   diff before.sha256 after.sha256
    ```
-6. Do not tie proposing to one host's server API. The candidate step is instructions plus files, so any agent host can run it manually or on its own schedule.
 
-## Stage 2 — Human review
+## 阶段 2 — 人工审批
 
-- Read every candidate together with its source evidence. Approve only what you would defend in six months; reject the weak ones in writing so they are not re-proposed.
-- Tick `- [x] approve` on accepted candidates only. Allow editing the candidate's exact change during review; the edited text becomes the approved change.
-- Set a weekly review budget and note review time; candidates that are vague about target or scope are rejected rather than repaired by the reviewer.
+- 结合原始证据逐条审阅。只批准你半年后仍愿意维护的规则；拒绝的候选写明原因，避免反复重提。
+- 只在采纳项上勾选 `- [x] approve`。审阅时可直接修改候选正文，以修改后的版本作为批准改动。
+- 目标或范围含糊的候选直接驳回，不在审批时替它脑补。
 
-## Stage 3 — Apply (separate run)
+## 阶段 3 — 合入（独立执行）
 
-1. Apply only approved candidates, exactly as written. Leave pending candidates untouched.
-2. Move applied candidates to a processed section with the date; do not silently delete the original observations.
-3. Verify the result mechanically: the diff (or hash comparison) must touch only the approved targets, with the approved content. Run the target's checks, then commit or open a PR naming the candidate titles.
-4. If verification fails, revert the changes and return the candidate to review.
+1. 仅按批准内容原样应用已勾选候选，未勾选的保持不动。
+2. 把已处理候选移入已办区域并标注日期，不静默删除原始观察记录。
+3. 机械核验 diff：确保只动了批准的目标文件与批准内容；跑通目标检查后再提交。
+4. 核验失败则回滚，并将候选退回审批阶段。
 
-## Failure boundaries
+## 失败边界
 
-- Hash snapshots detect unauthorised edits after the run; they do not prevent them. Keep a clean version-control state or backup before any proposing agent runs.
-- The apply stage has no automatic approval check: the apply agent trusts the checkboxes in the review file. Verify its diff instead of its report.
-- Automated accumulation adds noise and review time. Review adoption and noise after at least two weeks of real use before scheduling it unattended.
+- 快照比对只能在事后发现越权改动，不能事前阻止；运行前务必保持版本库干净。
+- 合入阶段依赖审阅文件中的勾选状态，因此验收必须看实际 diff，而不是只看执行报告。
+- 自动积累会带来噪音与审阅负担；至少实际运行两周、确认信噪比合理后再考虑无人值守调度。

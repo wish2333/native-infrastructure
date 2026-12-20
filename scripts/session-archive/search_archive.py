@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
-"""Lexical lookup over a private cross-agent session archive (cross-platform).
+"""跨平台词法检索私有会话归档。
 
-Uses ripgrep (`rg`) when available on PATH for speed, otherwise falls back to
-a pure-Python case-insensitive regex scan across `*.md` files so it works on
-macOS, Linux, and Windows without requiring bash or grep.
+配置解析优先级（从高到低）：
+  CLI 参数 -> 环境变量 -> machine.yaml -> 默认值（<ai_home>/.local/session-archive/archive）
 
-Required environment variable (or --archive flag):
-  SESSION_ARCHIVE_DIR  Private archive directory containing <source>/*.md
-
-Examples:
-  python3 scripts/session-archive/search_archive.py "my keyword"
+用法示例：
+  python3 scripts/session-archive/search_archive.py "关键词"
   python3 scripts/session-archive/search_archive.py "error|timeout" dsh
 """
 
@@ -23,26 +19,36 @@ import subprocess
 import sys
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import registry as reg  # noqa: E402
+
+
+def _default_archive(config_arg: str | None) -> Path:
+    cfg_path = reg.find_machine_config(config_arg)
+    machine = reg.parse_simple_yaml(cfg_path) if cfg_path else {"roots": {}}
+    roots = machine.get("roots") or {}
+    home_map = {"HOME": str(Path.home())}
+    ai_home = reg.expand_path(roots.get("ai_home") or str(REPO_ROOT), home_map)
+    raw = roots.get("session_archive_dir") or str(ai_home / ".local" / "session-archive" / "archive")
+    return reg.expand_path(raw, home_map)
+
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Search archived session Markdown files with a case-insensitive regex.",
-    )
-    parser.add_argument("pattern", help="Case-insensitive regular expression")
-    parser.add_argument("source", nargs="?", default="", help="Optional source subdirectory (e.g. dsh, hermes)")
-    parser.add_argument("--archive", help="Private archive directory (or SESSION_ARCHIVE_DIR)")
+    parser = argparse.ArgumentParser(description="用不区分大小写的正则检索会话归档 Markdown 文件。")
+    parser.add_argument("pattern", help="不区分大小写的正则表达式")
+    parser.add_argument("source", nargs="?", default="", help="可选 source 子目录（如 dsh、hermes）")
+    parser.add_argument("--config", default=None, help="显式指定 machine.yaml 路径")
+    parser.add_argument("--archive", help="私有归档目录（优先于环境变量与 machine.yaml）")
     args = parser.parse_args()
 
-    raw_archive = args.archive or os.environ.get("SESSION_ARCHIVE_DIR", "").strip()
-    if not raw_archive:
-        print("error: set SESSION_ARCHIVE_DIR or pass --archive", file=sys.stderr)
-        return 2
-
+    raw_archive = args.archive or os.environ.get("SESSION_ARCHIVE_DIR") or str(_default_archive(args.config))
     target = Path(raw_archive).expanduser()
     if args.source:
         target = target / args.source
     if not target.is_dir():
-        print(f"error: no such archive directory: {target}", file=sys.stderr)
+        print(f"error: 归档目录不存在: {target}", file=sys.stderr)
         return 2
 
     rg = shutil.which("rg")
@@ -53,7 +59,7 @@ def main() -> int:
     try:
         regex = re.compile(args.pattern, re.IGNORECASE)
     except re.error as exc:
-        print(f"error: invalid regex: {exc}", file=sys.stderr)
+        print(f"error: 无效正则表达式: {exc}", file=sys.stderr)
         return 2
 
     for md in sorted(target.rglob("*.md")):

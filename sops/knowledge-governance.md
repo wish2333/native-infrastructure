@@ -2,28 +2,28 @@
 origin: original
 ---
 
-# Knowledge Governance SOP
+# 知识治理 SOP
 
-Portable workflow for keeping a local knowledge base searchable, clean, and safe to consume across projects without copying or mutating source-of-truth files.
+用于让本地笔记库保持可检索、干净、可跨项目安全引用，且不破坏单一权威原文。
 
-## Stages
+## 阶段
 
-| Stage | Input | Output | Exit Criterion |
+| 阶段 | 输入 | 产出 | 退出判据 |
 |---|---|---|---|
-| **1. Inbox** | Quick notes, links, screenshots, transcripts | Raw inbox entry | Captured quickly without premature organizing |
-| **2. Filter** | Inbox entry | Keep / drop decision | Evaluated against explicit inclusion criteria (not impulse hoarding) |
-| **3. Structured Import** | Accepted entry or finished note | Filed note with minimal frontmatter | Includes `source`, `date`, `type`, `status`, and topic tags |
-| **4. Index / Map** | Newly filed note | Updated topic index (MOC) | Reachable from its domain entry point, not orphaned |
-| **5. Scrub** | Work-related or sensitive material | Redacted note | Secrets, credentials, and private identifiers removed before sharing or reuse |
-| **6. Periodic Review** | Active knowledge base | Compact review note + pruned stale entries | Incremental summary appended; old history is not silently rewritten |
+| **1. 收件箱** | 随手记、链接、截图、转录 | 原始收件箱条目 | 快速捕获，不过早强行整理 |
+| **2. 判收** | 收件箱条目 | 收 / 丢决策 | 对照明确准入标准判断，不凭冲动囤积 |
+| **3. 结构化入库** | 通过判收的条目或成稿笔记 | 归档笔记 + 最小 frontmatter | 包含 `source`、`date`、`type`、`status` 与主题标签 |
+| **4. 建索引** | 新入库笔记 | 更新后的领域地图 / 索引 | 能从领域入口找到，不变成孤立文件 |
+| **5. 脱敏** | 含工作或敏感信息的材料 | 脱敏后条目 | 共享或复用前已移除密钥、凭据与私有标识 |
+| **6. 周期巡检** | 活跃笔记库 | 简短巡检总结 + 清理过期条目 | 增量记录，不静默重写历史记录 |
 
-## Rules
+## 原则
 
-- **Single source of truth**: keep one authoritative knowledge base. Downstream project or context workspaces link/read from it without renaming, moving, or rewriting source entries.
-- **Approve bulk edits**: list affected files and wait for confirmation before renaming, moving, or deleting 5+ files in one batch.
-- **Read-only archives**: treat cold archives as append-only / read-only; copy needed items out rather than editing in place.
+- **单一事实源**：只保留一个权威笔记库。下游项目或场景库只读引用，不改名、不移动、不重写源条目。
+- **批量改动先确认**：单批重命名、移动或删除超过 5 个文件前，先列出清单等待确认。
+- **冷归档只读**：历史归档只追加或只读；需要复用时复制出来，不就地编辑。
 
-## Failure Boundaries
+## 失败边界
 
-- Sync conflicts on non-Git knowledge bases can silently rename or drop files; check for conflict copies after any batch edit.
-- Saving everything without a filter criterion turns the knowledge base into a noisy second inbox rather than a trusted reference.
+- 无 Git 的同步笔记库在批量写入时可能产生冲突副本或静默丢文件；批量操作后必须扫描冲突副本。
+- 不设判收标准全量入库，只会把笔记库变成噪音更大的第二个收件箱。

@@ -4,22 +4,23 @@ date: 2026-12-19
 topic: skill-curation
 ---
 
-# Prune `stc`, `ste`, and `release-closure` from Public Core Skills
+# 从公开 `skills/core/` 移出 `stc`、`ste` 与 `release-closure`
 
-## Context
+## 背景
 
-The initial public core tier promoted six skills (`skill-creator`, `humanizer-zh`, `report-draft`, `release-closure`, `ste`, and adapted `stc`). At the same time, we clarified the boundary between the public workspace repository and the private local skill-development repository: public core should only contain vetted, portable practices worth endorsing outward, rather than mirroring everything under local development.
+最初公开核心层放进了 6 个技能（`skill-creator`、`humanizer-zh`、`report-draft`、`release-closure`、`stc`、`ste`）。逐个复核自包含度与复用价值后发现：
+- `stc`、`ste` 本质上是偏静态的规则说明资源，依赖外部写作标准，且与精简后的核心写作链路重叠。
+- `release-closure` 强耦合本机发布习惯，跨设备通用度不足。
 
-## Decision
+## 决策
 
-Remove `stc`, `ste`, and `release-closure` from `skills/core/` and `skills/registry.public.json`, leaving three vetted original skills in public core (`skill-creator`, `humanizer-zh`, `report-draft`). Decouple `report-draft` from `stc` so it stands on its own with four direct plain-writing constraints.
+将 `stc`、`ste`、`release-closure` 移出公开 `skills/core/` 与 `skills/registry.public.json`，公开核心层只保留 3 个自包含、零跨技能依赖的技能：`humanizer-zh`、`report-draft`、`skill-creator`。移出的 3 项退回本机私有层保留。
 
-## Consequences
+## 后果
 
-- Public core stays lean and intentional: every skill shipped in `skills/core/` reflects active conviction rather than filler or rigid rule sets.
-- `report-draft` no longer carries a broken dependency on a pruned skill.
-- Local-only records remain decoupled in `.local/registry.local.json`, keeping the private authoring repo unaffected.
+- 公开 `skills/core/` 体积更小、可移植性更高，均通过 `scripts/check_skills.py --check-counts` 校验。
+- 公开登记表维持 `core_dirs=3`、`public_total=71`（`original=3`、`reference=68`）。
 
-## Revisit When
+## 重评条件
 
-Revisit if a simpler, battle-tested alternative for technical writing style checks or release closure emerges and passes an A/B evaluation under `experiments/`.
+如果后续其中某项完成彻底去耦合、补齐独立评测并被证实具备跨设备通用价值，可通过 `experiments/` 重新走 A/B 准入。

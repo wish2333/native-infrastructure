@@ -2,8 +2,8 @@
 origin: original
 ---
 
-# Architecture Decision Records (ADRs)
+# 架构决策记录（ADR）
 
-Short, immutable notes capturing **why** a structural choice was made and what would cause us to revisit it.
+简短、不可变的决策笔记，用于记录**为什么**做出某项结构选择，以及什么条件会触发重新评估。
 
-Naming: `YYYY-MM-DD-short-slug.md` with four sections: **Context**, **Decision**, **Consequences**, and **Revisit When**.
+命名规范：`YYYY-MM-DD-short-slug.md`，固定包含四节：**背景（Context）**、**决策（Decision）**、**后果（Consequences）**、**重评条件（Revisit）**。

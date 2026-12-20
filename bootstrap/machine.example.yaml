@@ -1,6 +1,6 @@
-# Copy this file to ~/.config/ai-workspace/machine.yaml (or point AI_WORKSPACE_CONFIG to it).
-# Never commit your real machine.yaml to a public repository.
-# Store only paths and feature flags here—never API keys, tokens, or passwords.
+# 复制本文件到 <ai_home>/.local/machine.yaml（或设置环境变量 AI_WORKSPACE_CONFIG 指向它）。
+# 严禁将真实 machine.yaml 提交到公开仓库。
+# 这里只存放路径和 profile 开关，禁止写入 API key、token 或密码。
 
 machine_id: "<device-name>"
 os: "macos" # macos | linux | windows
@@ -8,17 +8,20 @@ os: "macos" # macos | linux | windows
 roots:
   ai_home: "${HOME}/AI"
   agents_home: "${HOME}/.agents"
-  external_repos_dir: ""     # Optional: directory holding cloned external skill repos
-  vault_root: ""             # Optional: leave empty on devices without a local knowledge base
-  private_skills_repo: ""    # Optional: path to a private skills repository
+  # 以下本机数据默认统一收口在 <ai_home>/.local/ 下，可按设备情况覆盖：
+  external_repos_dir: "${HOME}/AI/.local/repos"
+  session_archive_dir: "${HOME}/AI/.local/session-archive/archive"
+  session_archive_state_dir: "${HOME}/AI/.local/session-archive/state"
+  ai_session_export_dir: "${HOME}/AI/.local/upstream/ai_session_export"
+  # 可选项：未启用时留空，不会自动创建空目录
+  private_skills_repo: ""
+  vault_root: ""
 
-# Optional: path to local/private registry overlay (supports local_only & overrides)
-local_registry: "${HOME}/.config/ai-workspace/registry.local.json"
-
-# Optional: path to local private deny-patterns file for check_public_boundary.py
-deny_patterns: "${HOME}/.config/ai-workspace/deny-patterns.txt"
+# 本机私有登记表与边界禁词表（默认放在 <ai_home>/.local/）
+local_registry: "${HOME}/AI/.local/registry.local.json"
+deny_patterns: "${HOME}/AI/.local/deny-patterns.txt"
 
 profiles:
-  - core                     # Always enabled: portable rules & public core skills
-  # - dev                    # Enable on development machines
-  # - knowledge              # Enable on machines with vault_root configured
+  - core                     # 默认开启：通用规则与公开核心技能
+  # - dev                    # 开发机开启：外部研发技能与脚本工具
+  # - knowledge              # 有本地笔记库且已填 vault_root 时开启

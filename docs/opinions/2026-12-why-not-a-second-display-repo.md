@@ -4,27 +4,20 @@ date: 2026-12-19
 topic: repository-design
 ---
 
-# Why We Rejected a Separate "Display Cabinet" Public Repo
+# 为什么拒绝维护第二个「展示柜式」公开仓库
 
-## The Claim
+## 常见说法
 
-A common recommendation for sharing an AI workspace is to keep your messy local folder untouched and maintain a separate `public/` subfolder (or second repo) where you periodically copy sanitized files for GitHub.
+为了安全分享个人 AI 工作台，最稳妥的做法是保持本地杂乱目录不动，另外建一个干净的公开展示仓库，定期手动同步脱敏后的内容。
 
-## How We Tested It
+## 实际发生
 
-When designing the transition from an organically grown local workspace to an open-source, multi-device main repository, we mapped out both options:
+第二个“展示柜”仓库很快就会沦为没人维护的静态样本：真实改动只发生在本地目录，公开仓里的文档、脚本和结构迅速过期，最后既误导别人也浪费自己的精力。
 
-- **Option A (Display cabinet)**: A standalone subfolder repo purely for uploading sanitized copies.
-- **Option B (Single live root)**: Initializing the actual working directory as the public Git root, using an **allowlist-only `.gitignore`** so private data mounts, local caches, and nested repos never enter Git history—nor appear by name inside `.gitignore`.
+## 反例或边界
 
-## What Actually Happened
+如果项目本身包含强商业机密或完全不能共用的目录结构，拆独立公开库仍然合理。但对于个人 AI 工作台框架，核心规则与脚本本来就应当可移植、可复用。
 
-Option A immediately created split-brain friction: daily work happens in one directory layout, while public commits happen in a secondary "export copy." Rules, skills, and SOPs inevitably drift out of sync, and the public repo stops reflecting what actually runs.
+## 当前取舍
 
-Option B solved the drift while preserving safety when paired with two guardrails:
-1. A local-only private registry overlay (`registry.local.json`) merged by the same `scripts/registry.py` tool that manages public entries—so local customizations remain explicitly registered rather than becoming shadow symlinks.
-2. An automated pre-commit gate (`scripts/check_public_boundary.py`) reading private deny patterns from an ignored local file.
-
-## My Call
-
-**Reject** the separate showcase copy. Make the repo you publish the repo you actually live in, and enforce privacy through allowlist tracking + automated boundary checks.
+直接把真实工作根目录作为唯一公开主仓，用白名单 `.gitignore` 把私有数据默认收口到 `<ai_home>/.local/`，并用 `setup_check.py` 和 `check_public_boundary.py` 守住边界。
