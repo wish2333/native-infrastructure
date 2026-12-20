@@ -6,36 +6,37 @@ date: YYYY-MM-DD
 upstream: ""
 ---
 
-# Experiment: <Short Title>
+# 实验：<简短标题>
 
-## Hypothesis
+## 假设
 
-What specific problem does this solve, and why might the candidate outperform our current baseline?
+要解决什么具体问题？为什么候选方案可能优于当前基线？
 
-## Setup (A vs. B)
+## 方案对比（A vs B）
 
-- **A (Baseline)**: Current workflow / rule / skill.
-- **B (Candidate)**: Proposed practice or upstream mechanism (`<link>`).
-- **Task set**: 2–5 concrete, repeatable tasks used for both A and B.
-- **Metrics**: Success criteria, time/turn cost, failure modes, maintenance burden.
+- **A（基线）**：当前工作流 / 规则 / 技能。
+- **B（候选）**：待评测的新方案。
+- **任务集与指标**：用来比较两者的真实任务与客观指标。
 
-## Results
+## 结果
 
-| Task | A (Baseline) | B (Candidate) | Notes |
+| 指标 | A（基线） | B（候选） | 备注 |
 |---|---|---|---|
-| Task 1 | | | |
-| Task 2 | | | |
+| 效果 / 质量 | | | |
+| 复杂度 / 维护成本 | | | |
 
-## Trade-offs & Failure Boundaries
+## 权衡与失败边界
 
-Where did B help? Where did it break or add unnecessary overhead?
+- 候选方案新增了哪些维护负担或耦合？
+- 哪些边界条件下会失效或不如基线？
 
-## Decision
+## 决策
 
-- [ ] `adopt` — Integrate directly into the public main repo.
-- [ ] `adapt` — Integrate a modified version (link changes below).
-- [ ] `reject` — Do not adopt; keep this record as evidence.
+- [ ] `adopt` — 直接纳入公开主仓。
+- [ ] `adapt` — 只吸收验证有效的部分并做改造。
+- [ ] `reject` — 不采纳，保留本记录作为证伪依据。
 
-## Follow-up
+## 后续动作
 
-- Files changed or PR/ADR link:
+- 已改动文件：
+- 待复核项：

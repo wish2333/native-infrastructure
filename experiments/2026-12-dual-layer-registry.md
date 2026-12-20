@@ -6,30 +6,27 @@ date: 2026-12-19
 upstream: ""
 ---
 
-# Experiment: Single-Layer Manifest vs. Dual-Layer Registry
+# 实验：单层私有清单 vs 双层技能登记表
 
-## Hypothesis
+## 假设
 
-A single `manifest.json` mixing private machine-specific skills, third-party references, and portable originals blocks public open-sourcing and causes drift across devices. Splitting into `registry.public.json` + local `registry.local.json` merged by one tool keeps one control plane while preserving privacy.
+把私有本机技能、第三方参考项和可移植原创技能全塞进同一份 `manifest.json`，既无法公开分享，又会把单机路径焊死在核心规则里。拆分成公开层（`skills/registry.public.json`）+ 私有叠加层（`registry.local.json`）后，应该既能保护隐私又能支持多设备复用。
 
-## Setup (A vs. B)
+## 方案对比（A vs B）
 
-- **A (Baseline)**: Single private `manifest.json` tightly coupled to one machine's paths.
-- **B (Candidate)**: `skills/registry.public.json` (tracked) + ignored `registry.local.json` (`local_only` and `overrides`), merged by `scripts/registry.py` with `machine.yaml`.
-- **Task set**: Real-machine `--check` drift audit across 5 product skill directories, clean-room template check, and boundary leak scan.
+- **A（基线）**：单份私有 `manifest.json`，强绑定单机路径。
+- **B（候选）**：公开 `skills/registry.public.json` + 本机 `<ai_home>/.local/registry.local.json`，由 `scripts/registry.py` 在运行时合并。
 
-## Results
+## 结果
 
-| Check | A (Single-layer) | B (Dual-layer) | Notes |
+| 指标 | A（基线） | B（候选） | 备注 |
 |---|---|---|---|
-| Public open-source safety | Blocked (mixed private names/paths) | PASS (0 boundary leaks) | Automated gate verified |
-| Live drift on primary workstation | 0 actionable drift | 0 actionable drift | Identical symlink behavior |
-| Secondary device portability | Fails on different layouts | Clean via `machine.yaml` | Optional roots stay empty |
+| 公开复用性 | 低（含本机路径） | 高 | 公开仓零私有信息 |
+| 漂移检测 | 手工/单机 | `--check` 统一检测 | 合并后检查软链与未登记项 |
+| 安全边界 | 易误删实目录 | 仅删受管软链 | 不碰宿主内置目录与游离实体 |
 
-## Decision
+## 决策
 
-- [x] `adopt` — Replaced single-layer management with `scripts/registry.py` reading both layers.
-
-## Follow-up
-
-- Active across both merged layers (public entries tracked in `skills/registry.public.json`; private local entries and overrides kept outside Git). Exact local entry counts are omitted from the public record.
+- [x] `adopt` — 直接纳入公开主仓（`skills/registry.public.json` + `scripts/registry.py`）。
+- [ ] `adapt`
+- [ ] `reject`

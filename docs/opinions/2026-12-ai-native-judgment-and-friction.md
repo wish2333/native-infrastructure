@@ -4,28 +4,24 @@ date: 2026-12-19
 topic: ai-native-practice
 ---
 
-# Four Judgments That Survived Real AI-Native Practice
+# 在真实 AI-Native 实践中活下来的四条判断
 
-## 1. Acceptance Criteria Beat Step-by-Step SOPs
+## 1. 硬不变量靠脚本门禁，不靠长篇提示词
+- **常见说法**：写一份详尽的确定性步骤说明，Agent 就不会跑偏。
+- **实际发生**：过度细碎的文字提示既膨胀上下文，又会随着模型迭代迅速过时。清晰边界加自动化校验反而更稳。
+- **当前取舍**：把硬不变量编码进脚本与门禁（`check_skills.py`、`check_public_boundary.py`、`setup_check.py`），文字提示只留给机器测不到的判断。
 
-- **The claim**: Write exhaustive, deterministic step-by-step instructions so agents never go off-script.
-- **What actually happened**: Over-prescriptive prose prompts bloat context and break as models improve. Clear **done criteria** + deterministic checks (scripts, validators, tests) hold up far longer.
-- **My call**: Encode hard invariants as scripts/gates (`check_skills.py`, `check_public_boundary.py`); keep prose instructions short and outcome-oriented.
+## 2. 公开主仓与私有数据用白名单隔离，不靠黑名单修补
+- **常见说法**：在 `.gitignore` 里把不想公开的目录一个个拉黑。
+- **实际发生**：只要新建一个包含隐私的目录忘了拉黑，就会立刻面临泄漏风险；而且 `.gitignore` 本身也会暴露私有目录名。
+- **当前取舍**：`.gitignore` 用 `/*` 全忽略 + 显式白名单放行公开目录。
 
-## 2. Single-Thread Default Beats Multi-Agent Orchestration by Default
+## 3. 同一份动态状态禁止双写
+- **常见说法**：在公开清单 Markdown 里手工抄写已装技能的版本、hash 和数量，方便查阅。
+- **实际发生**：只要执行一次更新，手工表和锁文件就会立刻漂移，变成误导人的旧账本。
+- **当前取舍**：仓库跟踪文件只存意图，动态状态留在各自工具的锁文件与 Git `HEAD` 中，人读总览一律由脚本派生。
 
-- **The claim**: Parallel swarms of specialized agents unlock effortless speedups on every task.
-- **What actually happened**: Multi-agent coordination multiplies token cost and review surface while creating subtle drift across shared state.
-- **My call**: Default to a single focused agent thread. Reach for parallel subagents only for genuinely independent read/research/eval branches.
-
-## 3. Keep "Desirable Difficulties" for Human Skill Formation
-
-- **The claim**: Delegate every hard step to AI to maximize raw output volume.
-- **What actually happened**: Outsourcing understanding yields outputs you cannot explain, debug, or defend—eroding judgment over time.
-- **My call**: Automate formatting, boilerplate, and mechanical checks freely; deliberately keep problem framing, architecture trade-offs, and final verification human-owned.
-
-## 4. A Disproven Experiment Is More Valuable Than a Borrowed Hype List
-
-- **The claim**: Collect every trending skill and prompt pattern into your main setup.
-- **What actually happened**: Unvetted collections turn into bloated, conflicting rule piles.
-- **My call**: Require an `experiments/` A/B record before promoting external practices, and publicly keep `reject` decisions so future iterations don't repeat dead ends.
+## 4. 引入流行工作流前先跑 A/B，保留被拒绝的记录
+- **常见说法**：看到高赞 Agent 框架或提示词集合就直接照搬进主干。
+- **实际发生**：大多数框架针对特定宿主或团队场景设计，直接搬进来往往制造重复路由和维护债。
+- **当前取舍**：先在 `experiments/` 用同一批任务对比基线与候选，明确标出 `adopt`、`adapt` 或 `reject`，被否决的方案也留痕备查。

@@ -2,15 +2,8 @@
 origin: original
 ---
 
-# Opinions on "Best Practices"
+# 对「最佳实践」的一手判断
 
-First-hand judgments formed **after** testing popular AI-Native workflows in real work. This folder distinguishes original point of view from upstream borrowing.
+这里存放**在真实工作里亲自踩完坑之后**留下的判断，用来区分“网上流传的做法”与“实际跑通的结论”。
 
-## Entry Format
-
-Use a short four-part structure for each opinion note:
-
-1. **The claim**: What the widely cited "best practice" argues (with source link).
-2. **How I tested it**: Task context, duration, and constraints.
-3. **What actually happened**: Where it held up, where it broke, and hidden maintenance cost.
-4. **My call**: Keep, modify, prune, or reserve for specific conditions.
+每篇建议采用简洁的四段式结构：**常见说法** → **实际发生了什么** → **反例或边界** → **当前取舍**。

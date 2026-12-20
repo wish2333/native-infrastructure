@@ -3,24 +3,11 @@ origin: original
 status: template
 ---
 
-# USER.md (Template)
+# USER.md（空白模板）
 
-Copy this file to your private local config (e.g., `.local/USER.md` or `~/.config/ai-workspace/USER.md`) and fill it in. Never commit personal details to the public repository.
+复制到本机私有目录（默认 `<ai_home>/.local/USER.md`）后填写；**不要直接修改本模板并提交**。
 
-## Identity
-
-- **Name / How to address me**: 
-- **Timezone**: 
-- **Working languages**: 
-
-## Context
-
-- **Role / Focus areas**: 
-- **Primary tools & environment**: 
-- **Current priorities**: 
-
-## Preferences & Friction
-
-- **Helpful defaults**: 
-- **What annoys me / Avoid**: 
-- **Verification**: Ask your agent *"Summarize what you know about me and my preferences"* to confirm it reflects this file accurately.
+- **称呼 / 语言偏好**：
+- **常用工作场景与角色**：
+- **当前阶段优先级**：
+- **明确禁忌 / 不喜欢的做法**：

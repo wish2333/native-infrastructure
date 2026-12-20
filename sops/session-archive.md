@@ -2,65 +2,63 @@
 origin: adapted
 ---
 
-# Session Archive and Retrieval SOP
+# 会话归档与检索 SOP
 
-Portable workflow for keeping one private, incremental Markdown archive of AI coding sessions across tools, and looking something up in it before re-asking. Cross-platform Python 3 scripts live directly in [`scripts/session-archive/`](../scripts/session-archive/README.md) (no `.sh`/bash dependency, zero hardcoded local paths or usernames). Upstream `grapeot/ai_session_export` is intentionally not vendored (it has no `LICENSE` file) and is supplied via `AI_SESSION_EXPORT_DIR`.
+跨工具维护一份私有、增量的 Markdown 会话归档，并在重新提问前先检索历史结论。跨平台 Python 3 脚本位于 [`scripts/session-archive/`](../scripts/session-archive/README.md)（无 `.sh`/bash 依赖，零硬编码本机路径或用户名）。上游 `grapeot/ai_session_export` 因无 `LICENSE` 不做 vendor，通过 `machine.yaml` 或 `AI_SESSION_EXPORT_DIR` 传入本地克隆。
 
-## When to use
+## 适用场景
 
-- A past decision, instruction, error, or wording came from an earlier AI session and the tool that produced it is unknown.
-- You want one searchable copy instead of several vendor history UIs.
+- 某个历史决策、指令、报错或措辞来自过去的 AI 会话，但忘了是哪个工具产生的。
+- 想在统一的可检索目录里查历史，而不是逐个翻不同客户端的历史面板。
 
-## Privacy boundary
+## 隐私边界
 
-- An archive contains full message text, session titles, and project directories. Write it only to a machine-local private directory that Git ignores; never into a tracked or public path.
-- Export state files are private too: they store session identifiers and output file names.
-- Do not paste archive excerpts into public issues, commits, or docs.
+- 归档包含完整对话正文、标题与项目目录，**只准写入 Git 忽略的私有目录**（默认 `<ai_home>/.local/session-archive/archive`），严禁写入公开跟踪路径。
+- 状态文件同样私有（记录会话 ID 与输出文件名）。
+- 不要把归档摘录直接粘贴到公开 issue、commit 或文档里。
 
-## Prerequisites
+## 前置准备
 
-1. Clone `https://github.com/grapeot/ai_session_export` outside the tracked workspace (Python 3.11+; `zstd` on `PATH` for DeepSeek Harness).
-2. Set three environment variables in your shell or a private wrapper (or pass matching CLI flags — see `--help` on each script):
-   ```bash
-   export SESSION_ARCHIVE_DIR="<private_archive_dir>"
-   export SESSION_ARCHIVE_STATE_DIR="<private_state_dir>"
-   export AI_SESSION_EXPORT_DIR="<path_to_ai_session_export_clone>"
-   ```
-   All scripts under `scripts/session-archive/` fail fast when a required variable or upstream clone is missing.
+1. 在仓库外克隆 `https://github.com/grapeot/ai_session_export`（默认落点 `<ai_home>/.local/upstream/ai_session_export`；需 Python 3.11+，DeepSeek Harness 源需 `PATH` 中有 `zstd`）。
+2. 在 `<ai_home>/.local/machine.yaml` 中配置以下字段（也可用同名环境变量或 CLI 参数覆盖，优先级：`CLI > 环境变量 > machine.yaml > <ai_home>/.local/ 默认值`）：
+   - `session_archive_dir` / `SESSION_ARCHIVE_DIR`
+   - `session_archive_state_dir` / `SESSION_ARCHIVE_STATE_DIR`
+   - `ai_session_export_dir` / `AI_SESSION_EXPORT_DIR`
+3. 缺少必填配置或上游克隆时，`scripts/session-archive/` 下的脚本会立刻报错退出。
 
-## Export
+## 导出
 
-1. Run the incremental refresh script for upstream sources plus Hermes and subagent sessions:
+1. 运行增量刷新脚本（逐源导出上游 + Hermes 与 subagent 会话）：
    ```bash
    python3 scripts/session-archive/refresh_archive.py
    ```
-   Useful flags: `--dry-run` (count without writing) and `--full` (rewrite unchanged sessions). Set `SESSION_ARCHIVE_SOURCES` (or `--sources`) to customize the upstream source list (defaults to `dsh claude-code codex grok antigravity`).
-   - Upstream `--source all` is intentionally avoided because it aborts when any default store is absent.
-   - `scripts/session-archive/extra_export.py` covers Hermes (`state.db` display projection, read-only) and subagent sessions dropped by upstream (DeepSeek Harness, Grok, Claude Code sidechains).
-2. For Cherry Studio (macOS SQLite store, pure Python stdlib, reads a throwaway snapshot instead of the live database):
+   常用参数：`--dry-run`（仅统计不落盘）、`--full`（重写未变更会话）、`--sources`（自定义源列表，默认 `dsh claude-code codex grok antigravity`）。
+   - 不使用上游 `--source all`，因为任一默认存储缺失时它会直接报错中止。
+   - `scripts/session-archive/extra_export.py` 负责补充 Hermes（只读查询 `state.db`）和上游丢弃的 subagent 会话（DeepSeek Harness、Grok、Claude Code sidechains）。
+2. Cherry Studio（macOS SQLite 库，纯 Python stdlib，复制快照后读取、不碰活库）：
    ```bash
    python3 scripts/session-archive/cherry_studio_export.py
    ```
-   Pass `--db <path>` to override the default Cherry Studio database path, or `--dry-run` to preview.
-3. Re-run the same commands for an incremental pass. Unchanged sessions are skipped; a growing live session is rewritten in place so the file count stays stable.
-4. Output format: one Markdown file per session at `$SESSION_ARCHIVE_DIR/<source>/<YYYYMMDD>_<title>.md`, with YAML frontmatter (`source`, `session_id`, `title`, `date`, `message_count`, optional `project_directory`, model lists, and subagent metadata) followed by `## User` / `## Assistant` turns.
+   可用 `--db <path>` 覆盖默认库路径，或用 `--dry-run` 预览。
+3. 重复执行即为增量模式：未变更会话自动跳过，进行中的会话就地覆盖，文件总数保持稳定。
+4. 产出格式：`$SESSION_ARCHIVE_DIR/<source>/<YYYYMMDD>_<title>.md`，顶部为 YAML frontmatter（`source`、`session_id`、`title`、`date`、`message_count` 及可选项目目录/模型/subagent 元数据），正文为 `## User` / `## Assistant`。
 
-## Search
+## 检索
 
-1. Lexical first for names, projects, identifiers, dates, and session ids (uses `rg` when available on `PATH`, falling back to pure Python `re` scanning):
+1. 先用词法检索查人名、项目、标识符、日期或会话 ID（有 `rg` 用 `rg`，无 `rg` 自动回退纯 Python `re` 扫描）：
    ```bash
-   python3 scripts/session-archive/search_archive.py '<regex>' [source]
+   python3 scripts/session-archive/search_archive.py '<正则>' [source]
    ```
-2. Report hits by session: title, date, source, and one verbatim excerpt the reader can check. Do not replace the excerpt with a summary.
+2. 汇报命中时给出会话标题、日期、来源和一段可直接核验的原话摘录，不要只给二手摘要。
 
-## Failure boundaries
+## 失败边界
 
-- The archive keeps user and assistant prose only. Tool calls, tool results, reasoning, and system reminders are filtered out. An error that appeared only in tool output will not be found.
-- Sessions with no archived prose are absent (metadata-only Hermes sessions, empty session directories, Grok sessions without user text). A lookup miss is not proof the conversation never happened.
-- The Gemini desktop app keeps no local transcript store; Gemini CLI archives exist only if its chats directory is present.
-- Layout and filtering rules are vendor-specific; re-run `--dry-run` and compare source totals after upgrading upstream or any host tool.
+- 归档只保留 user 与 assistant 正文，过滤掉工具调用、工具返回、推理过程与系统提示。只在工具输出里出现过的报错查不到。
+- 没有正文 prose 的会话会被跳过（纯元数据会话、空目录、无用户文本的 Grok 会话等）。查不到不代表对话没发生过。
+- Gemini 桌面端本地不存对话文本；仅当存在 Gemini CLI 聊天目录时才会有记录。
+- 客户端升级或上游更新后，先跑 `--dry-run` 核对各源统计变化。
 
-## Verification
+## 验收
 
-- Rerun `python3 scripts/session-archive/refresh_archive.py` twice: the second pass should create no files; only active sessions may report as updated.
-- Run `python3 scripts/session-archive/search_archive.py '<known_term>' <source>` for each connected source and confirm the expected Markdown file is returned.
+- 连续跑两次 `python3 scripts/session-archive/refresh_archive.py`：第二次不应新建文件（只有活跃写入中的会话可能显示 updated）。
+- 对每个已接入源跑一次 `python3 scripts/session-archive/search_archive.py '<已知词>' <source>`，确认能命中预期文件。

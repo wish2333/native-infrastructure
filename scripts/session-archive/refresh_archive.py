@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""Incremental refresh of a private cross-agent session archive (cross-platform).
+"""跨平台增量刷新私有跨工具会话归档。
 
-Calls grapeot/ai_session_export once per configured source (never `--source all`,
-which aborts when any default store is absent), then runs `extra_export.py` for
-Hermes and subagent sessions that upstream drops or filters out.
+配置解析优先级（从高到低）：
+  CLI 参数 -> 环境变量 -> machine.yaml -> 默认值（<ai_home>/.local/...）
 
-Required environment variables (or matching CLI flags):
-  SESSION_ARCHIVE_DIR        Private output directory for archived Markdown
-  SESSION_ARCHIVE_STATE_DIR  Private directory for incremental state JSON files
-  AI_SESSION_EXPORT_DIR      Path to your local clone of grapeot/ai_session_export
+环境变量：
+  SESSION_ARCHIVE_DIR        私有 Markdown 归档目录
+  SESSION_ARCHIVE_STATE_DIR  增量状态 JSON 目录
+  AI_SESSION_EXPORT_DIR      本地克隆的 grapeot/ai_session_export 路径
+  SESSION_ARCHIVE_SOURCES    空格分隔的上游 source 列表
+                             （默认：dsh claude-code codex grok antigravity）
 
-Optional environment variables:
-  SESSION_ARCHIVE_SOURCES    Space-separated upstream sources
-                             (default: "dsh claude-code codex grok antigravity")
-
-Examples:
+用法示例：
   python3 scripts/session-archive/refresh_archive.py --dry-run
   python3 scripts/session-archive/refresh_archive.py
   python3 scripts/session-archive/refresh_archive.py --full
@@ -29,41 +26,48 @@ import sys
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+import registry as reg  # noqa: E402
+
 DEFAULT_SOURCES = ["dsh", "claude-code", "codex", "grok", "antigravity"]
 
 
-def _require_dir_env(name: str, explicit: str | None) -> Path:
-    raw = explicit or os.environ.get(name, "").strip()
-    if not raw:
-        raise SystemExit(f"error: set {name} or pass the corresponding CLI flag")
-    return Path(raw).expanduser()
+def _load_defaults(config_arg: str | None) -> tuple[Path, Path, Path]:
+    cfg_path = reg.find_machine_config(config_arg)
+    machine = reg.parse_simple_yaml(cfg_path) if cfg_path else {"roots": {}}
+    roots = machine.get("roots") or {}
+    home_map = {"HOME": str(Path.home())}
+    ai_home = reg.expand_path(roots.get("ai_home") or str(REPO_ROOT), home_map)
+    local_root = ai_home / ".local"
+
+    archive = reg.expand_path(roots.get("session_archive_dir") or str(local_root / "session-archive" / "archive"), home_map)
+    state = reg.expand_path(roots.get("session_archive_state_dir") or str(local_root / "session-archive" / "state"), home_map)
+    upstream = reg.expand_path(roots.get("ai_session_export_dir") or str(local_root / "upstream" / "ai_session_export"), home_map)
+    return archive, state, upstream
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Incrementally refresh a private cross-agent session archive.",
-    )
-    parser.add_argument("--archive", help="Private archive directory (or SESSION_ARCHIVE_DIR)")
-    parser.add_argument("--state-dir", help="Private state directory (or SESSION_ARCHIVE_STATE_DIR)")
-    parser.add_argument("--upstream-dir", help="Clone of grapeot/ai_session_export (or AI_SESSION_EXPORT_DIR)")
-    parser.add_argument(
-        "--sources",
-        nargs="+",
-        help="Upstream sources to export (or space-separated SESSION_ARCHIVE_SOURCES)",
-    )
-    parser.add_argument("--full", action="store_true", help="Rewrite unchanged sessions")
-    parser.add_argument("--dry-run", action="store_true", help="Count without writing files or state")
+    parser = argparse.ArgumentParser(description="增量刷新私有跨工具会话归档。")
+    parser.add_argument("--config", default=None, help="显式指定 machine.yaml 路径")
+    parser.add_argument("--archive", help="私有归档输出目录（优先于环境变量与 machine.yaml）")
+    parser.add_argument("--state-dir", help="私有状态 JSON 目录（优先于环境变量与 machine.yaml）")
+    parser.add_argument("--upstream-dir", help="grapeot/ai_session_export 本地克隆路径")
+    parser.add_argument("--sources", nargs="+", help="上游 source 列表（优先于 SESSION_ARCHIVE_SOURCES）")
+    parser.add_argument("--full", action="store_true", help="重写未变更会话")
+    parser.add_argument("--dry-run", action="store_true", help="仅统计，不写文件或状态")
     args = parser.parse_args()
 
-    archive_dir = _require_dir_env("SESSION_ARCHIVE_DIR", args.archive)
-    state_dir = _require_dir_env("SESSION_ARCHIVE_STATE_DIR", args.state_dir)
-    upstream_dir = _require_dir_env("AI_SESSION_EXPORT_DIR", args.upstream_dir)
+    def_archive, def_state, def_upstream = _load_defaults(args.config)
+    archive_dir = Path(args.archive or os.environ.get("SESSION_ARCHIVE_DIR") or def_archive).expanduser()
+    state_dir = Path(args.state_dir or os.environ.get("SESSION_ARCHIVE_STATE_DIR") or def_state).expanduser()
+    upstream_dir = Path(args.upstream_dir or os.environ.get("AI_SESSION_EXPORT_DIR") or def_upstream).expanduser()
 
     export_entry = upstream_dir / "export_sessions.py"
     upstream_src = upstream_dir / "src"
     if not export_entry.is_file() or not upstream_src.is_dir():
         print(
-            f"error: AI_SESSION_EXPORT_DIR does not look like a clone of grapeot/ai_session_export: {upstream_dir}",
+            f"error: 未找到有效的 grapeot/ai_session_export 克隆: {upstream_dir}",
             file=sys.stderr,
         )
         print(

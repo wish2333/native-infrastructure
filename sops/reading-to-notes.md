@@ -2,27 +2,27 @@
 origin: original
 ---
 
-# Reading-to-Notes SOP
+# 阅读成稿 SOP
 
-Portable workflow for turning source material (books, articles, talks, videos) into standalone notes—and deciding whether dense methodology deserves promotion into a reusable skill.
+用于把书籍、文章、演讲或视频转化为**脱离原文也能独立成立**的笔记，并严格判断高密度方法论是否值得进一步蒸馏成可调用技能。
 
-## Stages
+## 阶段
 
-| Stage | Input | Output | Exit Criterion |
+| 阶段 | 输入 | 产出 | 退出判据 |
 |---|---|---|---|
-| **1. Capture Source** | Book, article, link, video, or transcript | Local readable text with source metadata | Title, origin URL/citation, and capture date are recorded |
-| **2. Read with Judgment** | Source text | Brief margin judgments, questions, and disagreements | Output captures what you accept, reject, or doubt—not raw copy-paste excerpts |
-| **3. Standalone Note** | Source + judgments | One self-contained Markdown note | Clear and defensible on its own without reopening the original source |
-| **4. Structure & Boundaries** | Standalone note | Key structure summary plus explicit scope/counterexamples | Reader can tell when the idea applies and where it breaks down |
-| **5. Optional Distillation** | High-density methodology note | Candidate skill draft (evaluated in `skills/` or private repo) | Triggers cleanly on target tasks and does not trigger on near-miss decoys |
+| **1. 取源** | 书、文章、链接、视频或文字稿 | 带来源元数据的本地可读文本 | 已记录标题、来源链接/出处与获取日期 |
+| **2. 带判断阅读** | 原文 | 简短批注、疑问与反对意见 | 留下的是接受/反对/存疑的判断，而不是大段摘抄 |
+| **3. 独立成篇笔记** | 原文 + 判断 | 一篇自包含 Markdown 笔记 | 不重新翻开原文也能读懂并自圆其说 |
+| **4. 结构与边界** | 独立笔记 | 核心结构总结 + 适用边界与反例 | 读者能判断该方法什么时候成立、什么时候失效 |
+| **5. 选择性蒸馏** | 高密度方法论笔记 | 候选技能草案（在 `skills/` 或私有仓评测） | 目标任务能稳定触发，近似诱饵题不误触发 |
 
-## Rules
+## 原则
 
-- Separate **source facts** from your own **synthesis and judgment** in the prose.
-- Stop news, commentary, and low-density pieces at Stage 3; reserve Stage 5 strictly for repeatable methodology.
-- Keep heavy source binaries and private highlights in your local knowledge root, never in a public framework repo.
+- 在正文里明确区分**原文事实**与**自己的综合与判断**。
+- 资讯、评论与低密度内容止步于第 3 阶段；第 5 阶段只留给可重复的方法论。
+- 大体积原文二进制与个人高亮留在本地笔记库根，不放进公开框架仓库。
 
-## Failure Boundaries
+## 失败边界
 
-- A pile of highlights without your own judgment is hard to audit later and rarely survives reuse.
-- Skipping explicit applicability boundaries in Stage 4 produces brittle rules when reused in a different context.
+- 只堆摘抄没有判断的笔记后续难以审阅，也很少能被真正复用。
+- 跳过第 4 阶段的适用边界，会让笔记在换场景复用时变成脆弱的教条。

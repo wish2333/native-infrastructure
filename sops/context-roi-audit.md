@@ -2,62 +2,59 @@
 origin: original
 ---
 
-# Context ROI Audit & Rules-to-Code SOP
+# 上下文 ROI 审计与规则代码化 SOP
 
-Low-frequency governance workflow for auditing agent-facing prose (`AGENTS.md`, skills, rules, SOPs, architecture/spec Markdown), pushing enforceable rules down into deterministic checks (code, types, linters, tests, CI), and proving whether remaining prose earns its context window budget.
+低频治理流程：审计所有面向 Agent 的非结构化文本（`AGENTS.md`、技能、规则、SOP、架构/规格 Markdown），把可强制执行的约束下沉为确定性机制（代码、类型、lint、测试、CI），并按需用盲法消融证明剩余文字确实值得占用上下文窗口。
 
-Unlike routine doc-alignment editing (which keeps documentation accurate and free of stale entries), this SOP treats unstructured instructions as **context liabilities** that must justify staying in text.
+与日常文档对齐（修过期、删重复、让文档跟代码一致）不同，本 SOP 把非结构化指令视为**需要自证清白的上下文负债**。
 
-## When to use
+## 适用场景
 
-- Agent-facing rules, skills, or docs have grown noticeably and overlap or slow down execution.
-- A recurring failure keeps happening despite being written down in prose.
-- Periodic (e.g., quarterly) workspace or repository slimming.
+- 规则、技能或文档明显膨胀，开始互相重叠或拖慢执行。
+- 某类错误明明写进了文档，却依然反复发生。
+- 周期性（如季度级）工作台或仓库瘦身。
 
-Do **not** use for routine post-task cleanup, fixing a single typo, or aligning docs after a feature commit.
+不适用于日常任务收尾、修单个错别字或提交后的常规文档同步。
 
-## Phase 1 — Static Inventory & Rules-to-Code (Safe Default)
+## 阶段 1 — 静态盘点与规则代码化（安全默认）
 
-1. **Inventory every agent-facing file and its byte size** using standard tools (adjust paths to your repository):
+1. 列出每一份面向 Agent 的文件及字节大小：
    ```bash
    wc -c AGENTS.md README.md CONTRIBUTING.md sops/*.md docs/**/*.md 2>/dev/null | sort -n
    ```
-2. **Classify every rule/statement into exactly one bucket**:
-   - **Duplicate of code, types, or existing checks** — delete the prose.
-   - **Mechanically enforceable** — translate into a type constraint, linter rule, test, or repo gate (for example, `scripts/check_skills.py` or `scripts/check_public_boundary.py`), verify it fails on a synthetic bad case, and then delete the prose.
-   - **Irreducible judgment** — keep only if concise, concrete, and genuinely impossible to verify mechanically.
-3. **Verify before removing prose**: run the new/existing checks first so protection never drops during the refactor:
+2. 把每条规则/陈述归入唯一类别：
+   - **重复代码、类型或现有检查**：直接删除文字。
+   - **可机械强制执行**：转化为类型约束、lint 规则、测试或仓库门禁（如 `scripts/check_skills.py`、`scripts/check_public_boundary.py`），先验证在故意造错的样例上会失败，再删除对应文字。
+   - **无法再简化的判断性内容**：仅在简洁、具体且确实无法自动校验时保留。
+3. **先验证门禁再删文字**：
    ```bash
    python3 scripts/check_skills.py --check-counts
    python3 scripts/check_public_boundary.py
    ```
-4. **Keep root instructions minimal**: leave only routing and high-leverage judgment calls that automated checks cannot catch.
+4. 根指令只保留路由与自动化检查覆盖不到的高杠杆判断。
 
-## Phase 2 — Blinded A/B/C Ablation (Optional, High Cost)
+## 阶段 2 — 盲法 A/B/C 消融评估（可选，高成本）
 
-Run this only when Phase 1 still leaves substantial prose whose value is unclear.
+仅在阶段 1 完成后仍残留大量价值存疑的文字时使用：
 
-1. **Pick 1–2 representative real tasks** from the repository, with objective grading criteria and at least one edge/stress case.
-2. **Pre-register the pruning cutoff before running** (example: unless the larger text set scores a median at least 2 points higher than the smaller set, drop the larger text set).
-3. **Prepare three clean commits or worktrees** that differ *only* in the text under test:
-   - **A**: Full current instructions/skills.
-   - **B**: Domain-relevant instructions only.
-   - **C**: Minimal root instructions only (zero extra skills/docs).
-4. **Run 3 fresh, isolated sessions per condition** (no shared conversation history). Record which files were actually opened.
-5. **Audit transcripts for leakage**: verify which files were actually read by the agent vs. merely loaded in the system prompt, and confirm no condition leaked extra context.
-6. **Blind evaluation**: strip branch names, SHAs, and identifying notes from diffs and build outputs. Score with an independent judge plus automated probes/tests.
-7. **Prune and convert failures**:
-   - Report the scorecard, files never opened, and where extra text helped or hurt.
-   - Delete every instruction/skill that fails the pre-registered cutoff.
-   - Convert any recurring failure mode into a test or lint rule rather than adding more prose.
+1. 从仓库挑选 1–2 个有代表性的真实任务，制定客观评分标准并加入边界压力测试。
+2. **运行前预先登记精简门槛**（例如：除非更大的文本集中位数得分至少高出 2 分，否则丢弃更大集合）。
+3. 准备三个仅文本不同的干净提交或 worktree：
+   - **A**：完整当前指令/技能。
+   - **B**：仅领域相关指令。
+   - **C**：仅最简根目录指令（0 个额外技能/文档）。
+4. 每个条件跑 **3 次全新的隔离会话**（不共享历史），并记录实际打开过的文件。
+5. **审计泄漏**：核对哪些文件真正被读取、哪些只是系统提示词带入，确认未发生串扰。
+6. **盲评**：去掉分支名、SHA 与备注后，由独立评判模型加自动化探测脚本打分。
+7. **精简并固化**：报告评分卡、从未被打开的文件、额外文本帮倒忙的地方；删除所有未过预登记门槛的内容；将反复出现的失败模式转为测试或 lint，而不是再加文字。
 
-## Failure boundaries
+## 失败边界
 
-- Running Phase 2 inside a single session that already read the full rules contaminates the baseline; always use clean isolated sessions.
-- Without pre-registered cutoffs, reviewers tend to rationalize keeping familiar text.
-- Do not turn this heavy quarterly audit into an always-on skill; keep it as a manual SOP invoked only when needed.
+- 在已经读过全量规则的主会话里做阶段 2 会污染基线，必须使用全新隔离会话。
+- 没有预登记门槛时，人倾向于为留住熟悉文字找理由。
+- 不要把这种季度级大扫除做成常驻技能，保持为按需手动触发的 SOP。
 
-## Verification
+## 验收
 
-- Every deleted rule in Phase 1 either duplicated an existing mechanism or is now covered by a passing check that fails on a bad fixture.
-- Any Phase 2 decision records the pre-registered cutoff, sample count per condition, leakage audit result, and blinded scores (for example, in `experiments/`).
+- 阶段 1 删除的每条规则要么重复现有机制，要么已被能抓出造错样例的新检查接管。
+- 阶段 2 的任何结论都要记录预登记门槛、样本量、泄漏审计结果与盲评分数（可存入 `experiments/`）。

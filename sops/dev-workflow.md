@@ -2,34 +2,34 @@
 origin: original
 ---
 
-# Development Workflow SOP
+# 开发工作流 SOP
 
-Portable, tool-agnostic workflow for turning a requirement into minimal, verifiable, reversible repository changes. Two tracks keep simple work lightweight while protecting high-impact changes with explicit verification and review.
+可移植、工具无关的开发流程，用于把需求转化为最小、可验证、可回滚的仓库改动。分轻/重两档：简单改动直接推进，高影响改动通过显式验证与评审兜底。
 
-## Track Selection
+## 选档
 
-- **Light track**: small fixes, prototypes, isolated doc edits, or exploratory checks. Skip formal specs; go straight to build and verify.
-- **Standard track**: multi-file changes, cross-boundary interfaces, skill/script additions, or changes that affect repository gates.
+- **轻档**：小修复、原型、独立文档改动或探索性验证。跳过规格文档，直接实现并验证。
+- **重档**：多文件改动、跨边界接口调整、新增技能/脚本，或涉及仓库门禁变更。
 
-## Light Track
+## 轻档
 
-1. Confirm scope and affected files before editing.
-2. Make the minimal change and run real verification (not just syntax checks).
-3. Run repository gates and commit with one concise message.
+1. 修改前确认范围与受影响文件。
+2. 做最小改动并运行真实行为验证（不止语法检查）。
+3. 跑完仓库门禁后用一条简洁信息提交。
 
-## Standard Track
+## 重档
 
-| Stage | Goal | Exit Criterion |
+| 阶段 | 目标 | 退出判据 |
 |---|---|---|
-| **1. Define** | Clarify the problem, constraints, and non-goals | Every assumption is grounded in actual files or user confirmation |
-| **2. Design** | Specify boundaries, data shapes, and failure handling | Cross-file contracts and rollback path are clear before coding |
-| **3. Build & Verify** | Implement the minimal change and test real behavior | Automated checks pass and real command output confirms behavior |
-| **4. Review** | Inspect blast radius, edge cases, and prose/code hygiene | No unintended diffs, dead paths, redundant comments, or leaked private data |
-| **5. Commit & Register** | Record the change and update wiring if skills changed | Clean commit plus verified registry/link state |
+| **1. 定义** | 明确问题、约束与非目标 | 每个假设都有当前文件或用户确认作依据 |
+| **2. 设计** | 划清边界、数据结构与失败处理 | 写代码前明确跨文件契约与回滚路径 |
+| **3. 实现与验证** | 落实最小改动并验证真实行为 | 自动化检查通过，且有真实运行输出佐证 |
+| **4. 评审** | 检查影响面、边界情况与代码/文档卫生 | 无意外 diff、死链、冗余注释或私有数据泄漏 |
+| **5. 提交与登记** | 记录改动，涉及技能变动时更新装配 | 提交干净且登记表/软链状态一致 |
 
-## Shared Closeout Gates
+## 共用收尾门禁
 
-Run the checks relevant to what changed before committing:
+提交前按改动范围运行对应检查：
 
 ```bash
 python3 scripts/check_skills.py --check-counts
@@ -37,11 +37,11 @@ python3 scripts/check_public_boundary.py
 python3 scripts/registry.py --check
 ```
 
-- When adopting an external tool, framework, or workflow, record an A/B evaluation in `experiments/` first rather than editing the main tree directly.
-- Record durable structural trade-offs as a short ADR in `docs/decisions/`.
-- Never commit secrets, personal paths, caches, or disposable scratch outputs.
+- 引入外部工具、框架或工作流时，先在 `experiments/` 写 A/B 评测记录，再决定是否合入主干。
+- 长期影响结构的权衡写成简短 ADR 放在 `docs/decisions/`。
+- 严禁提交密钥、个人路径、缓存或临时产物。
 
-## Failure Boundaries
+## 失败边界
 
-- Do not turn a one-off prototype into a permanent rule or skill without repeated real-world evidence (see `sops/rule-promotion.md`).
-- When modifying a project inside its own repository, follow that repository's local rules rather than forcing this workspace's layout onto it.
+- 不要凭一次性的原型改动直接新增永久规则或技能（走 `sops/rule-promotion.md`）。
+- 在其他项目的独立仓库内作业时，遵守该项目自身规则，不要强行套用本工作台结构。
