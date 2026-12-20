@@ -20,4 +20,4 @@ topic: repository-design
 
 ## 当前取舍
 
-直接把真实工作根目录作为唯一公开主仓，用白名单 `.gitignore` 把私有数据默认收口到 `<ai_home>/.local/`，并用 `setup_check.py` 和 `check_public_boundary.py` 守住边界。
+直接把真实工作根目录作为唯一公开主仓，用白名单 `.gitignore`（`/*` 全忽略 + 显式放行公开目录）把私有数据默认收口到 `<ai_home>/.local/`，并用 `setup_check.py` 和 `check_public_boundary.py` 守住边界。黑名单修补只要新增一个私有目录忘了拉黑就会泄漏，且黑名单本身还会暴露私有目录名；白名单则从机制上封堵这类遗漏。

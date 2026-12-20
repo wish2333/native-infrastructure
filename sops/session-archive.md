@@ -56,6 +56,9 @@ origin: adapted
 - 归档只保留 user 与 assistant 正文，过滤掉工具调用、工具返回、推理过程与系统提示。只在工具输出里出现过的报错查不到。
 - 没有正文 prose 的会话会被跳过（纯元数据会话、空目录、无用户文本的 Grok 会话等）。查不到不代表对话没发生过。
 - Gemini 桌面端本地不存对话文本；仅当存在 Gemini CLI 聊天目录时才会有记录。
+- 批量统计或分析前先按元数据过滤自动化噪声会话（如 `observer-sessions`、`codex-auto-review`），并剔除长会话里的上下文压缩摘要（如 `This session is being continued from...`），防止把噪声提示词或摘要转述误当成用户原话。
+- 编写解析脚本前先抽样查看实际标题与换行格式（如 `## User [HH:MM]`、CRLF），不凭印象写正则。
+- 不在自动导出覆盖范围内的纯聊天深度讨论，可另存于私有目录（如 `<ai_home>/.local/session-archive/manual-chats/`），避免与自动增量归档混淆。
 - 客户端升级或上游更新后，先跑 `--dry-run` 核对各源统计变化。
 
 ## 验收
