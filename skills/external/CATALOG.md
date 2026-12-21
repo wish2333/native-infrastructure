@@ -26,6 +26,7 @@ origin: reference
 
 - **仓库**：<https://github.com/yutto-dev/yutto>
 - **技能路径**：`skills/bilibili-video-download/SKILL.md`
+- **角色**：`life`（生活场景；只限定使用场景，不限定 harness，装配到全部产品目录）。
 - **安装**：
   ```bash
   npx skills add https://github.com/yutto-dev/yutto --skill bilibili-video-download -g -y
@@ -63,6 +64,7 @@ origin: reference
 ### khazix-skills（`neat-freak`、`hv-analysis`、`khazix-writer`）
 
 - **仓库**：<https://github.com/KKKKhazix/khazix-skills>
+- **角色**：`neat-freak`、`khazix-writer` 为 `any`；`hv-analysis` 为 `life`（生活场景，不限定 harness）。
 - **安装**：
   ```bash
   npx skills add KKKKhazix/khazix-skills -g -y -s neat-freak hv-analysis khazix-writer
