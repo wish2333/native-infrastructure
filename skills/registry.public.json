@@ -8,7 +8,12 @@
       "Local-only skills go in registry.local.json under local_only.",
       "Local customizations of public skills go in registry.local.json under overrides (with a reason).",
       "Run scripts/registry.py --check before any --apply."
-    ]
+    ],
+    "role_notes": {
+      "life": "生活场景技能：只限定使用场景，不限定 harness；装配到全部产品目录",
+      "dev": "开发场景技能：装配到开发类产品目录",
+      "any": "通用场景技能：装配到全部产品目录"
+    }
   },
   "products": {
     "hermes": "~/.hermes/skills",
@@ -18,8 +23,12 @@
     "cursor": "~/.cursor/skills-cursor"
   },
   "roles": {
-    "hermes": [
-      "hermes"
+    "life": [
+      "hermes",
+      "claude",
+      "codex",
+      "dsh",
+      "cursor"
     ],
     "dev": [
       "claude",
@@ -41,7 +50,7 @@
   "skills": [
     {
       "name": "bilibili-video-download",
-      "role": "hermes",
+      "role": "life",
       "origin": "reference",
       "source": "external-catalog",
       "tag": "生活内容"
@@ -55,7 +64,7 @@
     },
     {
       "name": "hv-analysis",
-      "role": "hermes",
+      "role": "life",
       "origin": "reference",
       "source": "external-catalog",
       "tag": "生活内容"

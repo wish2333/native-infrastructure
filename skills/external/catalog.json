@@ -23,7 +23,7 @@
       "id": "yutto",
       "repo": "https://github.com/yutto-dev/yutto",
       "skills": ["bilibili-video-download"],
-      "role": "hermes",
+      "role": "life",
       "install_mode": "npx-skills"
     },
     {
@@ -59,7 +59,7 @@
       "repo": "https://github.com/KKKKhazix/khazix-skills",
       "skills": {
         "neat-freak": { "role": "any" },
-        "hv-analysis": { "role": "hermes" },
+        "hv-analysis": { "role": "life" },
         "khazix-writer": { "role": "any" }
       },
       "install_mode": "npx-skills"

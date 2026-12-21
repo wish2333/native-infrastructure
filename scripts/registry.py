@@ -13,7 +13,7 @@ Config lookup order:
 
 Usage:
   python3 scripts/registry.py --check
-  python3 scripts/registry.py --apply [--products hermes,claude]
+  python3 scripts/registry.py --apply [--products claude,cursor]
   python3 scripts/registry.py --list [--show-layers]
 
 Safety boundaries:
