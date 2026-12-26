@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cross-Owner Handoff Envelope",
+  "description": "宿主无关的跨 Owner Bot 结构化交接信封（用于本地 outbox/inbox 总线或未来 A2A 传输层）。",
+  "type": "object",
+  "required": [
+    "envelope_id",
+    "created_at",
+    "from_owner",
+    "to_owner",
+    "request_type",
+    "goal_ref",
+    "summary",
+    "needs_human_approval"
+  ],
+  "properties": {
+    "envelope_id": {
+      "type": "string",
+      "description": "唯一消息 ID，例如 env-20261226-001"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "from_owner": {
+      "type": "string",
+      "description": "发送方 Owner 的 agent-card id"
+    },
+    "to_owner": {
+      "type": "string",
+      "description": "接收方 Owner 的 agent-card id（或 human-approval-queue）"
+    },
+    "request_type": {
+      "type": "string",
+      "enum": [
+        "insight_handoff",
+        "release_ready",
+        "asset_request",
+        "scope_proposal",
+        "approval_request",
+        "status_reply"
+      ]
+    },
+    "goal_ref": {
+      "type": "string",
+      "description": "关联的业务目标或版本里程碑标识"
+    },
+    "summary": {
+      "type": "string",
+      "description": "简明结论与核心请求，禁止粘贴大段原始聊天记录"
+    },
+    "materials": {
+      "type": "array",
+      "description": "附带产物清单，强制声明材料角色",
+      "items": {
+        "type": "object",
+        "required": ["uri", "role", "description"],
+        "properties": {
+          "uri": { "type": "string" },
+          "role": {
+            "type": "string",
+            "enum": ["reference_benchmark", "direct_asset", "evidence"]
+          },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "acceptance_criteria": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "boundaries": {
+      "type": "array",
+      "description": "公开边界与禁区声明",
+      "items": { "type": "string" }
+    },
+    "needs_human_approval": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

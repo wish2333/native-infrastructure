@@ -1,0 +1,22 @@
+# {{ project_name }}
+
+{{ project_summary }}
+
+## 快速开始
+
+1. 启用本仓 Git 钩子（每个 clone 执行一次）：
+   ```bash
+   git config core.hooksPath .githooks
+   ```
+2. 运行统一检查门禁：
+   ```bash
+   python3 scripts/check_repo.py
+   ```
+
+## 文档导航
+
+- `AGENTS.md` — 面向 AI Agent 的极简入口与验证合同。
+- `PROJECT.yaml` — 项目对外名片与公开边界。
+- `docs/guides/` — 本项目语言栈开发指南。
+- `docs/records/` — 按版本记录的 `PRD → 设计 → 执行 → 验收 → Release Note`。
+- `docs/postmortem/` — 事故复盘与防回归索引。

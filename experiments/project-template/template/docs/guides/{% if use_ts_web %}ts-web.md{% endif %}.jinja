@@ -1,0 +1,22 @@
+# TypeScript / Web 开发指南（{{ project_name }}，{{ ts_framework }}）
+
+> 本指南只保留类型检查拦不住的工程约定与视觉验收合同。
+
+## 工具链与命令
+
+```bash
+bun install
+bun run build
+bun run test
+```
+
+## 硬约定与防踩坑清单
+
+1. **包管理与静态检查优先**：优先使用 `bun`；构建脚本中类型检查（`tsc --noEmit` / `vue-tsc --noEmit` / `astro check`）必须先于打包执行。
+2. **先审文字再开浏览器**：涉及页面叙事、说明或对外案例的改动，先离线核对正文、图注、事实与公开边界，未过不开浏览器调样式。
+3. **独立视觉盲审合同**：页面级视觉或动效改动不得仅凭“build 通过 / 无溢出”判定完成，须采集宽窄屏实图并交由独立视角对照准出契约盲审；写者不自判。
+4. **重资源按页懒加载**：3D 模型、大体积图表库或媒体资源必须按页加载并遵守无障碍/减少动效降级（`prefers-reduced-motion`）。
+
+## 验收门禁
+
+提交前必过 `bun run build`、`bun run test`、`python3 scripts/check_repo.py` 及对应页面视觉盲审。

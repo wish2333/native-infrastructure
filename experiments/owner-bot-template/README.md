@@ -1,0 +1,29 @@
+---
+origin: original
+---
+
+# Owner Bot Home 模板（宿主无关实验版）
+
+为**项目负责人 Bot**（如具体软件/站点项目 Owner）和**横向业务负责人 Bot**（如社媒获客、用户调研 Owner）提供统一的独立家园目录骨架，彻底解耦代码仓库与具体编排宿主软件。
+
+## 核心设计原则
+
+1. **按结果设 Owner，不按人类工种切分**：每个 Bot Home 对端到端目标负责，而不是扮演“只写前端/只发帖子”的碎片角色。
+2. **物理隔离代码仓与 Bot Home**：Owner Bot 负责需求对齐、排期、跨 Bot 衔接、集中审批与写盘互斥，**不直接修改业务代码仓文件**。
+3. **跨 Bot 衔接走协议总线，不走代码仓**：不同 Owner 之间不共享杂乱内部记忆，只通过 `agent-card.yaml` 声明能力、通过 `protocol/envelope.schema.json` 交换结构化请求与已验证产物。
+4. **宿主无关**：本模板不包含任何单一编排软件的专有命令或路径；具体宿主（如本地调度器、工作树管理器或未来 A2A 网关）仅作为下层执行适配器。
+
+## 目录结构
+
+- `SOUL.md` — 负责人身份、三条核心把关原则与硬红线。
+- `MEMORY.md` — 单行自包含事实索引（新条目置顶、带日期、零密钥）。
+- `memory/orchestration.md` — 三层编排 + 独立监工旁路规范（含算力梯度匹配、直连免中转边界与写盘互斥）。
+- `agent-card.yaml` — 面向其他 Owner Bot 的能力名片（目标、可接收请求类型、产物契约、审批门控）。
+- `protocol/envelope.schema.json` — 跨 Owner 交接信封的 JSON Schema。
+- `protocol/approval-queue.md` — 汇总多 Bot 待决策项的集中审批模板。
+
+## 实例化步骤
+
+1. 将本目录复制到你的本机私有运行目录（例如 `<ai_home>/.local/bots/<owner-slug>/`，严禁提交私有记忆到公开仓）。
+2. 填写 `SOUL.md` 与 `agent-card.yaml` 中的占位字段；若负责代码项目，在 `agent-card.yaml` 中指向目标仓库的 `PROJECT.yaml`。
+3. 跨 Bot 协作时，在本地约定共享总线目录（例如 `<ai_home>/.local/bus/outbox/` 与 `inbox/`），按 `protocol/envelope.schema.json` 读写交接信封。

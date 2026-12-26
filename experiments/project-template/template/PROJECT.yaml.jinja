@@ -1,0 +1,42 @@
+# PROJECT.yaml — 项目对外名片（面向 Owner Bot 与社媒/调研等横向 Bot）
+# 严格遵守 no-dual-write：只写慢变的人类意图、公开边界与资产指针，不写高频进度或文件清单。
+
+name: "{{ project_name }}"
+slug: "{{ project_slug }}"
+summary: "{{ project_summary }}"
+target_users: "<目标用户群体>"
+core_value: "<核心价值主张>"
+
+stacks:
+{% if use_python %}
+  - python
+{% endif %}
+{% if use_go %}
+  - go
+{% endif %}
+{% if use_mygo %}
+  - mygo
+{% endif %}
+{% if use_ts_web %}
+  - ts-web-{{ ts_framework }}
+{% endif %}
+{% if use_hybrid_bridge %}
+  - hybrid-bridge
+{% endif %}
+
+# 对外可引用的已验证资产入口（横向 Bot 只读已验收资产，不直接翻源码）
+public_assets:
+  readme: "README.md"
+  changelog: "CHANGELOG.md"
+  latest_record: "docs/records/"
+  approved_media: "docs/screenshots/"
+
+# 公开边界（对外宣传与跨 Bot 交接必须遵守）
+public_boundary:
+  allowed_claims:
+    - "仅陈述已通过门禁与验收的真实功能"
+  forbidden_disclosures:
+    - "本机绝对路径、密钥、未脱敏用户数据与内部草稿"
+
+# 默认材料角色约束：所有外部交接必须显式声明 reference_benchmark 或 direct_asset
+require_explicit_material_role: true

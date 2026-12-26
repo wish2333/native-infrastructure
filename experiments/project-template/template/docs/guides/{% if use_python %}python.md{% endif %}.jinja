@@ -1,0 +1,23 @@
+# Python 开发指南（{{ project_name }}）
+
+> 本指南只保留 linter 拦不住的高杠杆约定与防踩坑清单，不写基础语法教程。
+
+## 工具链与命令
+
+```bash
+uv sync
+uv run ruff check .
+uv run pytest
+```
+
+## 硬约定与防踩坑清单
+
+1. **统一经由 `uv run` 执行**：严禁在文档或脚本中调用裸 `python` / `pip`，确保跨设备环境一致。
+2. **不可变数据模型与 Schema 迁移**：核心领域模型使用 Pydantic v2 `frozen=True`；修改任何落盘 JSON/配置文件 Schema 前必须先补迁移逻辑，禁止破坏旧数据加载。
+3. **崩溃安全原子写盘**：用户项目数据落盘须采用「写临时文件 → `fsync` → 原子 `rename`」并保留轮转备份，避免断电或崩溃导致项目损坏。
+4. **跨平台兼容**：路径统一使用 `pathlib.Path`；源码、日志与 CLI 输出避免使用 emoji（防止 Windows 终端编码报错）；工程辅助脚本用 Python 3 替代 `.sh`。
+5. **长任务可取消性**：后台耗时任务必须支持显式取消轮询与进度上报，禁止阻塞主线程或静默吞掉批次失败。
+
+## 验收门禁
+
+提交前必过 `uv run ruff check .`、`uv run pytest` 与 `python3 scripts/check_repo.py`。
