@@ -7,8 +7,10 @@
 ## 常用命令
 
 ```bash
-# 统一仓库门禁（提交前必跑）
+# 统一仓库门禁（提交前必跑）与本地 Item / Ticket 管理
 python3 scripts/check_repo.py
+python3 scripts/item.py list
+python3 scripts/item.py approvals
 {% if use_python %}
 # Python（始终经由 uv run，禁用裸 python）
 uv run ruff check . && uv run pytest
@@ -39,8 +41,8 @@ bun run build && bun run test
 - **前后端桥接契约**：[`docs/guides/hybrid-bridge.md`](docs/guides/hybrid-bridge.md)
 {% endif %}
 - **事故复盘库（修改相关模块前必读）**：[`docs/postmortem/README.md`](docs/postmortem/README.md)
-- **项目对外名片**：[`PROJECT.yaml`](PROJECT.yaml)
-- **不默认读（冷存档）**：`README.md`、`CHANGELOG.md`、`docs/records/`（仅历史追溯）；临时草稿与任务书放 `.scratch/<slug>/`。
+- **项目对外名片 / 术语规范 / Bot 接入**：[`PROJECT.yaml`](PROJECT.yaml) · [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) · [`docs/BOT_ONBOARDING.md`](docs/BOT_ONBOARDING.md)
+- **不默认读（冷存档）**：`README.md`、`CHANGELOG.md`、`docs/records/`（仅历史追溯）；进行中的 `ticket=item`（见 `.scratch/ITEM.TEMPLATE.md`）与任务书（见 `.scratch/BRIEF.TEMPLATE.md`）放 `.scratch/<slug>/`。
 
 ## 架构红线（项目演进时补充，每条必须对应真实约束）
 

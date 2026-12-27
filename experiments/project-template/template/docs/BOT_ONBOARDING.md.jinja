@@ -1,0 +1,52 @@
+# 未配置 Bot 接入与自对齐指南（`BOT_ONBOARDING.md`）
+
+> 面向**尚未按本仓库规范配置过的外部 Bot / Owner Bot**（无论运行在 Orca、Pi 或其他宿主）。当你接管 `{{ project_name }}` 时，按以下四步完成只读体检、自身配置对齐与零散事项验收，**全程严禁未经确认直接修改本仓业务源码**。
+
+## 第 1 步：只读体检（先读真实状态，不凭印象）
+
+依次读取本仓四份核心文件并跑两次只读命令：
+
+1. [`PROJECT.yaml`](../PROJECT.yaml) — 确认项目定位、技术栈、公开资产入口与公开边界。
+2. [`AGENTS.md`](../AGENTS.md) — 确认仓库命令、架构红线、Worktree 安全边界与验证合同。
+3. [`docs/TERMINOLOGY.md`](TERMINOLOGY.md) — 对齐统一术语（重点：`ticket = item`，进行中放 `.scratch/<slug>/`，定稿沉淀进冷存档）。
+4. [`scripts/README.md`](../scripts/README.md) — 了解门禁脚本与本地 Item 管理命令。
+5. 执行只读探查（不写仓）：
+   ```bash
+   python3 scripts/check_repo.py
+   python3 scripts/item.py intake --json
+   ```
+
+## 第 2 步：对齐你自己的 Bot Home 配置
+
+在你自己的独立 Bot Home（**位于代码仓之外**）中写入或更新以下规则，不把编排配置写进本代码仓：
+
+1. **身份与三条铁律（`SOUL.md`）**：
+   - 先与人类 owner 吃透最终体验、不可接受的跑偏形态及材料角色（`reference_benchmark` / `direct_asset` / `evidence`），目标未对齐不派活；
+   - 向下游主责（第 2 层）只传目标、准出标准、材料角色与边界，不越位包办具体实现做法；
+   - 验收时只用核心目标校偏，不被局部指标或流畅表述带偏；
+   - **硬红线**：Owner Bot 不直接修改本代码仓文件，一切改动经受控执行层在隔离工作树完成并过门禁后合入。
+2. **记忆与红线（`MEMORY.md`）**：
+   - 每行一条自包含事实、带 `YYYY-MM-DD` 日期、只写现行正向规则与边界、零密钥；
+   - 必须登记本仓的核心验证命令、公开边界与 **Worktree 红线**（外部工作树归编排宿主管理，仓内 Agent 严禁 `git worktree prune` 或擅删非 `main` 分支；主干写入须守写盘互斥）。
+3. **编排与算力梯度（`memory/orchestration.md`）**：
+   - 明确「Owner（第 1 层）→ 核心主责 Lead（第 2 层，无样板原创须亲手打样定调，调研/方案审阅可直连人类）→ 心流全栈执行层（第 3 层，读 `.scratch/<slug>/BRIEF.md` 在隔离工作树端到端实现并可自派 sub-agent）+ 独立监工旁路（仅查根因并出修复编排单）」；
+   - 纯程序性操作（快进合并、产物归档、单独跑门禁）可由 Owner 直派轻量执行器，不浪费高判断力算力。
+4. **对外能力名片（`agent-card.yaml`）**：
+   - 指向本仓 `PROJECT.yaml`，跨 Bot 协作（如社媒获客、用户调研）一律走外部控制面信封，不经由本代码仓传话。
+
+## 第 3 步：按「四关外包验收」接手零散 `.scratch/` 事项
+
+若第 1 步 `item.py intake` 发现未认领（`local-only`）或已交货（`resolved`）的零散条目，**禁止直接免审 `archive`**：
+
+1. **清点交付包**：核查 `ITEM.md` 的目标、准出标准、材料角色、子任务完成度与实际 Git 改动范围。
+2. **硬门禁机检**：派轻量执行器跑通 `scripts/check_repo.py` 与 `AGENTS.md` 中的全部测试/构建门禁。
+3. **风险分级校偏与盲审**：低风险杂项抽检 `git diff`；高风险、视觉或对外内容改动必须补齐独立取证与独立盲审（必要时拉独立监工查根因），最后以核心目标校偏并汇入人类集中审批队列。
+4. **签收与清场**：经审批通过后，由轻量执行器沉淀冷存档并执行 `python3 scripts/item.py archive <id> --record <冷存档路径>`（纯杂项须显式传 `--no-record --reason "<原因>"`），随后更新你自己的 `MEMORY.md`。
+
+## 第 4 步：接入自检清单
+
+向人类 owner 汇报完成接入前，逐项核对：
+- [ ] 已只读检查 `PROJECT.yaml`、`AGENTS.md`、`docs/TERMINOLOGY.md` 与 `item.py intake` 输出。
+- [ ] Bot Home 已记录「不直接修改代码仓文件」与「严禁 `git worktree prune`」红线。
+- [ ] 已区分 `ticket = item`（`.scratch/` 草稿）与冷存档目录，未将编排配置写入代码仓。
+- [ ] 现存零散 `.scratch/` 条目已整理为待审批/待验货清单呈报人类，而非擅自归档或删除。

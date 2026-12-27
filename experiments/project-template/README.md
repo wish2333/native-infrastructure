@@ -11,12 +11,12 @@ origin: original
 - **通用底座（所有项目自动生成）**：
   - `PROJECT.yaml` — 面向项目 Owner Bot 与横向业务 Bot（社媒/调研等）的慢变对外名片与公开边界声明。
   - `AGENTS.md`（≤ 120 行，硬上限 4 KB）+ `CLAUDE.md` 单行指针 — 命令入口、架构红线槽位、Worktree 安全与写盘互斥红线、强耦合熔断条件、按需路由表与「不默认读」黑名单。
-  - `.githooks/commit-msg` 与 `.githooks/pre-commit`（跨平台 Python 3）+ 统一门禁模板（`template/scripts/check_repo.py.jinja`）。
-  - `docs/records/TEMPLATE.md`（版本流水账冷存档）+ `docs/postmortem/README.md`（防回归复盘索引）+ `.scratch/BRIEF.TEMPLATE.md`（第 2 层交给第 3 层心流执行者的纯净任务书）。
+  - `.githooks/commit-msg` 与 `.githooks/pre-commit`（跨平台 Python 3）+ 统一门禁模板（`template/scripts/check_repo.py.jinja`）+ 本地 Item 管理脚本模板（`template/scripts/item.py.jinja`）+ 脚本使用说明模板（`template/scripts/README.md.jinja`）。
+  - `docs/TERMINOLOGY.md`（工程名词与文件落点规范）+ `docs/BOT_ONBOARDING.md`（未配置 Bot 自对齐与四关验收接入指南）+ `docs/records/TEMPLATE.md` + `docs/postmortem/README.md` + `.scratch/BRIEF.TEMPLATE.md` + `.scratch/ITEM.TEMPLATE.md`。
 - **4 个可组合语言包（按 Copier 勾选条件装配）**：
   - **Python 包**：`pyproject.toml`（`uv` + `ruff` + `pytest` + Pydantic v2）、`.python-version`、`docs/guides/python.md`。
   - **Go（+ 可选 MyGo）包**：`go.mod`、`docs/guides/go.md`（含无头 CLI 契约、零 CGO 进程控制与可选 MyGo 主线程约束）。
-  - **TypeScript / Web 包**：`docs/guides/ts-web.md`（`bun` 优先、类型检查先于 build、视觉盲审合同）。
+  - **TypeScript / Web 包**：`docs/guides/ts-web.md`（`bun` 优先、类型检查先于 build、视觉盲审合同；支持 Astro / Vue / Nuxt / React / Vite）。
   - **混合桥接叠加包**：`docs/guides/hybrid-bridge.md`（统一 API 信封、首启就绪握手、主线程调度与双端事件契约）。
 
 ## 使用方式

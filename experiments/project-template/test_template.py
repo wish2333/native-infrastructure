@@ -92,6 +92,22 @@ MATRIX: list[dict[str, object]] = [
         ],
         "expect_absent": ["go.mod", "docs/guides/go.md"],
     },
+    {
+        "case": "ts-react",
+        "project_name": "Sample ReactApp",
+        "project_slug": "sample-reactapp",
+        "project_summary": "A React + Vite TypeScript web app.",
+        "git_author_name": "test-author",
+        "git_author_email": "test@example.com",
+        "use_python": False,
+        "use_go": False,
+        "use_mygo": False,
+        "use_ts_web": True,
+        "ts_framework": "react",
+        "use_hybrid_bridge": False,
+        "expect_present": ["docs/guides/ts-web.md"],
+        "expect_absent": ["pyproject.toml", "go.mod", "docs/guides/hybrid-bridge.md"],
+    },
 ]
 
 
@@ -164,6 +180,26 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
     bad_res = subprocess.run([sys.executable, str(hook), str(bad_msg)], cwd=root, env=env, capture_output=True, text=True)
     if bad_res.returncode == 0:
         issues.append(f"[{case}] commit-msg failed to reject invalid message")
+
+    item_cli = root / "scripts" / "item.py"
+    steps = [
+        (["new", "sample-task", "--title", "测试条目", "--with-brief", "--json"], 0),
+        (["list", "--ready", "--json"], 0),
+        (["update", "1", "--status", "pending-approval", "--json"], 0),
+        (["comment", "sample-task", "完成初版验证", "--json"], 0),
+        (["approvals", "--json"], 0),
+        (["update", "1", "--status", "resolved", "--json"], 0),
+        (["intake", "--json"], 0),
+        (["doctor", "--json"], 0),
+        (["archive", "1", "--json"], 2),
+        (["archive", "1", "--record", "docs/records/v0.1.0.md", "--json"], 0),
+        (["new", "trivial-note", "--title", "临时草稿", "--json"], 0),
+        (["archive", "2", "--no-record", "--reason", "纯杂项无需冷存档", "--json"], 0),
+    ]
+    for cli_args, expect_rc in steps:
+        r = subprocess.run([sys.executable, str(item_cli), *cli_args], cwd=root, capture_output=True, text=True)
+        if r.returncode != expect_rc:
+            issues.append(f"[{case}] item.py {' '.join(cli_args)} rc={r.returncode}: {r.stdout} {r.stderr}")
 
     return issues
 

@@ -1,0 +1,630 @@
+#!/usr/bin/env python3
+"""Zero-dependency local Item / Ticket manager for {{ project_name }}.
+
+Manages `.scratch/<slug>/ITEM.md` directly as the single source of truth (no
+duplicate index database), modeled after Orca Item workflows (numbered items,
+lifecycle states, dependency blocking, centralized approval inbox, Owner Bot
+intake triage, and guardrailed archiving).
+
+Subcommands:
+  new        Create a new `.scratch/<slug>/ITEM.md` (and optional `BRIEF.md`).
+  list       List active items with filtering (--status, --type, --ready).
+  show       Display one item by ID (#1 / 1) or slug.
+  update     Update item metadata fields cleanly in place.
+  comment    Append a dated progress/decision entry under Comments.
+  approvals  Show all items awaiting approval or with unchecked approval gates.
+  intake     Read-only Owner Bot acceptance queue (pending acceptance / unclaimed / linked).
+  archive    Mark an item archived (requires --record or --no-record --reason) and move to `_archive/`.
+  doctor     Audit `.scratch/` for broken links, missing ITEM.md, or stale states.
+
+All subcommands support `--json` with unified envelope `{ok, command, data, error}`.
+Exit codes: 0 (ok), 1 (runtime / not found), 2 (validation / usage error).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRATCH_DIR = ROOT / ".scratch"
+ARCHIVE_DIR = SCRATCH_DIR / "_archive"
+ITEM_TEMPLATE = SCRATCH_DIR / "ITEM.TEMPLATE.md"
+BRIEF_TEMPLATE = SCRATCH_DIR / "BRIEF.TEMPLATE.md"
+
+VALID_STATUSES = (
+    "open",
+    "in-progress",
+    "blocked",
+    "pending-approval",
+    "resolved",
+    "archived",
+)
+VALID_TYPES = ("feature", "bugfix", "research", "prototype", "chore")
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
+META_LINE_RE = re.compile(r"^- \*\*([^*]+)\*\*:\s*`([^`]*)`(.*)$")
+CHECKBOX_RE = re.compile(r"^- \[([ xX])\]\s+(.+)$")
+
+
+def emit(command: str, ok: bool, data: Any = None, error: str | None = None, as_json: bool = False) -> None:
+    if as_json:
+        print(json.dumps({"ok": ok, "command": command, "data": data, "error": error}, ensure_ascii=False, indent=2))
+    elif not ok and error:
+        sys.stderr.write(f"[item] ERROR: {error}\n")
+
+
+def parse_item(path: Path) -> dict[str, Any]:
+    text = path.read_text(encoding="utf-8", errors="replace")
+    lines = text.splitlines()
+    title = path.parent.name
+    for line in lines:
+        if line.startswith("# "):
+            title = line[2:].strip()
+            break
+
+    meta: dict[str, str] = {}
+    section = ""
+    tasks_total = 0
+    tasks_done = 0
+    pending_approvals: list[str] = []
+
+    for line in lines:
+        if line.startswith("## "):
+            section = line[3:].strip()
+            continue
+        m = META_LINE_RE.match(line)
+        if m and not section:
+            meta[m.group(1).strip()] = m.group(2).strip()
+            continue
+        cb = CHECKBOX_RE.match(line.strip())
+        if cb:
+            checked = cb.group(1).lower() == "x"
+            body = cb.group(2).strip()
+            if "子任务" in section or "Tickets" in section:
+                tasks_total += 1
+                if checked:
+                    tasks_done += 1
+            elif ("审批" in section or "Approval" in section) and not checked:
+                if not body.startswith("<") and body:
+                    pending_approvals.append(body)
+
+    raw_id = meta.get("ID", "").lstrip("#")
+    item_id = int(raw_id) if raw_id.isdigit() else 0
+    blocked_raw = meta.get("Blocked by", "none").strip()
+    blocked_by = (
+        []
+        if not blocked_raw or blocked_raw.lower() == "none"
+        else [tok.strip().lstrip("#") for tok in re.split(r"[,\s]+", blocked_raw) if tok.strip()]
+    )
+
+    return {
+        "id": item_id,
+        "id_label": f"#{item_id:03d}" if item_id else "-",
+        "slug": path.parent.name,
+        "title": title,
+        "status": meta.get("Status", "open"),
+        "type": meta.get("Type", "feature"),
+        "host_ref": meta.get("Host Item Ref", "local-only"),
+        "owner_lead": meta.get("Owner / Lead", ""),
+        "branch": meta.get("Branch / Worktree", ""),
+        "blocked_by": blocked_by,
+        "tasks_done": tasks_done,
+        "tasks_total": tasks_total,
+        "pending_approvals": pending_approvals,
+        "has_brief": (path.parent / "BRIEF.md").is_file(),
+        "path": str(path.relative_to(ROOT)),
+    }
+
+
+def scan_items(include_archived: bool = False) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    if not SCRATCH_DIR.is_dir():
+        return items
+
+    for child in sorted(SCRATCH_DIR.iterdir()):
+        if not child.is_dir() or child.name.startswith("_"):
+            continue
+        item_file = child / "ITEM.md"
+        if item_file.is_file():
+            items.append(parse_item(item_file))
+
+    if include_archived and ARCHIVE_DIR.is_dir():
+        for child in sorted(ARCHIVE_DIR.iterdir()):
+            if not child.is_dir():
+                continue
+            item_file = child / "ITEM.md"
+            if item_file.is_file():
+                items.append(parse_item(item_file))
+
+    items.sort(key=lambda x: (x["id"] == 0, x["id"], x["slug"]))
+    return items
+
+
+def next_item_id() -> int:
+    existing = scan_items(include_archived=True)
+    max_id = max((it["id"] for it in existing), default=0)
+    return max_id + 1
+
+
+def find_item(ref: str, include_archived: bool = False) -> dict[str, Any] | None:
+    clean = ref.strip().lstrip("#")
+    for it in scan_items(include_archived=include_archived):
+        if it["slug"] == ref.strip():
+            return it
+        if clean.isdigit() and it["id"] == int(clean):
+            return it
+    return None
+
+
+def is_unblocked(item: dict[str, Any], all_items: list[dict[str, Any]]) -> bool:
+    if not item["blocked_by"]:
+        return True
+    done_statuses = {"resolved", "archived"}
+    by_id = {str(it["id"]): it["status"] for it in all_items if it["id"]}
+    by_slug = {it["slug"]: it["status"] for it in all_items}
+    for dep in item["blocked_by"]:
+        dep_norm = dep.lstrip("0") or "0"
+        status = by_id.get(dep_norm) or by_id.get(dep) or by_slug.get(dep)
+        if status not in done_statuses:
+            return False
+    return True
+
+
+def update_meta_fields(path: Path, updates: dict[str, str]) -> None:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    out: list[str] = []
+    seen: set[str] = set()
+    in_body = False
+
+    for line in lines:
+        if line.startswith("## "):
+            in_body = True
+        if not in_body:
+            m = META_LINE_RE.match(line)
+            if m:
+                key = m.group(1).strip()
+                suffix = m.group(3)
+                if key in updates:
+                    out.append(f"- **{key}**: `{updates[key]}`{suffix}")
+                    seen.add(key)
+                    continue
+        out.append(line)
+
+    # Insert any missing metadata keys right before the first `## ` heading.
+    missing = [f"- **{k}**: `{v}`" for k, v in updates.items() if k not in seen]
+    if missing:
+        insert_at = next((i for i, ln in enumerate(out) if ln.startswith("## ")), len(out))
+        out[insert_at:insert_at] = missing + [""]
+
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def append_comment(path: Path, text: str, author: str) -> str:
+    today = dt.date.today().isoformat()
+    entry = f"- `{today}` ({author}): {text}"
+    content = path.read_text(encoding="utf-8").rstrip()
+    if "## 5. 进展与结论" not in content:
+        content += "\n\n## 5. 进展与结论（Comments）\n"
+    content += f"\n{entry}\n"
+    path.write_text(content, encoding="utf-8")
+    return entry
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    slug = args.slug.strip()
+    if not SLUG_RE.match(slug):
+        emit("new", False, error=f"Invalid slug {slug!r} (use lowercase letters, digits, hyphens).", as_json=args.json)
+        return 2
+
+    target_dir = SCRATCH_DIR / slug
+    item_path = target_dir / "ITEM.md"
+    if item_path.exists():
+        emit("new", False, error=f"Item already exists: {item_path.relative_to(ROOT)}", as_json=args.json)
+        return 2
+
+    item_id = next_item_id()
+    title = args.title or slug
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    if ITEM_TEMPLATE.is_file():
+        body = ITEM_TEMPLATE.read_text(encoding="utf-8")
+        body = re.sub(r"^# .*$", f"# #{item_id:03d} {title}", body, count=1, flags=re.M)
+    else:
+        body = (
+            f"# #{item_id:03d} {title}\n\n"
+            f"- **ID**: `#{item_id:03d}`\n"
+            f"- **Status**: `open`\n"
+            f"- **Type**: `{args.type}`\n"
+            f"- **Host Item Ref**: `{args.host_ref}`\n"
+            f"- **Owner / Lead**: `{args.owner}`\n"
+            f"- **Branch / Worktree**: `{args.branch}`\n"
+            f"- **Blocked by**: `{args.blocked_by}`\n\n"
+            "## 1. 目标与准出标准\n\n## 4. 待拍板 / 集中审批点\n\n## 5. 进展与结论（Comments）\n"
+        )
+
+    item_path.write_text(body, encoding="utf-8")
+    update_meta_fields(
+        item_path,
+        {
+            "ID": f"#{item_id:03d}",
+            "Status": args.status,
+            "Type": args.type,
+            "Host Item Ref": args.host_ref,
+            "Owner / Lead": args.owner,
+            "Branch / Worktree": args.branch,
+            "Blocked by": args.blocked_by,
+        },
+    )
+
+    brief_rel: str | None = None
+    if args.with_brief:
+        brief_path = target_dir / "BRIEF.md"
+        if BRIEF_TEMPLATE.is_file():
+            brief_text = BRIEF_TEMPLATE.read_text(encoding="utf-8").replace("<slug>", slug)
+        else:
+            brief_text = f"# 任务书（BRIEF）— {slug}\n"
+        brief_path.write_text(brief_text, encoding="utf-8")
+        brief_rel = str(brief_path.relative_to(ROOT))
+
+    parsed = parse_item(item_path)
+    parsed["brief_path"] = brief_rel
+    if args.json:
+        emit("new", True, data=parsed, as_json=True)
+    else:
+        print(f"Created {parsed['id_label']} ({slug}) -> {parsed['path']}")
+        if brief_rel:
+            print(f"Created brief -> {brief_rel}")
+    return 0
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    all_items = scan_items(include_archived=True)
+    items = scan_items(include_archived=args.all)
+
+    if args.status:
+        items = [it for it in items if it["status"] == args.status]
+    if args.type:
+        items = [it for it in items if it["type"] == args.type]
+    if args.ready:
+        items = [it for it in items if it["status"] == "open" and is_unblocked(it, all_items)]
+
+    if args.json:
+        emit("list", True, data={"count": len(items), "items": items}, as_json=True)
+        return 0
+
+    if not items:
+        print("No matching items in .scratch/.")
+        return 0
+
+    header = f"{'ID':<6} {'STATUS':<17} {'TYPE':<10} {'TASKS':<7} {'HOST':<12} {'SLUG':<24} TITLE"
+    print(header)
+    print("-" * len(header))
+    for it in items:
+        tasks = f"{it['tasks_done']}/{it['tasks_total']}" if it["tasks_total"] else "-"
+        print(
+            f"{it['id_label']:<6} {it['status']:<17} {it['type']:<10} "
+            f"{tasks:<7} {it['host_ref']:<12} {it['slug']:<24} {it['title']}"
+        )
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    it = find_item(args.ref, include_archived=True)
+    if not it:
+        emit("show", False, error=f"Item not found: {args.ref}", as_json=args.json)
+        return 1
+    body = (ROOT / it["path"]).read_text(encoding="utf-8")
+    if args.json:
+        emit("show", True, data={**it, "body": body}, as_json=True)
+    else:
+        print(body)
+    return 0
+
+
+def cmd_update(args: argparse.Namespace) -> int:
+    it = find_item(args.ref, include_archived=False)
+    if not it:
+        emit("update", False, error=f"Active item not found: {args.ref}", as_json=args.json)
+        return 1
+
+    updates: dict[str, str] = {}
+    if args.status:
+        updates["Status"] = args.status
+    if args.type:
+        updates["Type"] = args.type
+    if args.owner is not None:
+        updates["Owner / Lead"] = args.owner
+    if args.host_ref is not None:
+        updates["Host Item Ref"] = args.host_ref
+    if args.branch is not None:
+        updates["Branch / Worktree"] = args.branch
+    if args.blocked_by is not None:
+        updates["Blocked by"] = args.blocked_by
+
+    if not updates:
+        emit("update", False, error="No fields specified to update.", as_json=args.json)
+        return 2
+
+    item_path = ROOT / it["path"]
+    update_meta_fields(item_path, updates)
+    updated = parse_item(item_path)
+    if args.json:
+        emit("update", True, data=updated, as_json=True)
+    else:
+        print(f"Updated {updated['id_label']} ({updated['slug']}): status={updated['status']}")
+    return 0
+
+
+def cmd_comment(args: argparse.Namespace) -> int:
+    it = find_item(args.ref, include_archived=False)
+    if not it:
+        emit("comment", False, error=f"Active item not found: {args.ref}", as_json=args.json)
+        return 1
+    entry = append_comment(ROOT / it["path"], args.message.strip(), args.author)
+    if args.json:
+        emit("comment", True, data={"id": it["id_label"], "slug": it["slug"], "entry": entry}, as_json=True)
+    else:
+        print(f"Appended to {it['id_label']} ({it['slug']}): {entry}")
+    return 0
+
+
+def cmd_approvals(args: argparse.Namespace) -> int:
+    items = scan_items(include_archived=False)
+    queue = [
+        it
+        for it in items
+        if it["status"] == "pending-approval" or bool(it["pending_approvals"])
+    ]
+    if args.json:
+        emit("approvals", True, data={"count": len(queue), "items": queue}, as_json=True)
+        return 0
+    if not queue:
+        print("Approval queue is empty.")
+        return 0
+    for it in queue:
+        print(f"{it['id_label']} [{it['status']}] {it['slug']} — {it['title']} ({it['host_ref']})")
+        for gate in it["pending_approvals"]:
+            print(f"  - [ ] {gate}")
+    return 0
+
+
+def _intake_warnings(it: dict[str, Any]) -> list[str]:
+    warnings: list[str] = []
+    if it["tasks_total"] and it["tasks_done"] < it["tasks_total"]:
+        warnings.append(f"incomplete tasks ({it['tasks_done']}/{it['tasks_total']})")
+    if it["pending_approvals"]:
+        warnings.append(f"{len(it['pending_approvals'])} unchecked approval gate(s)")
+    if not it["host_ref"] or it["host_ref"].lower() == "local-only":
+        warnings.append("unclaimed (local-only)")
+    if it["type"] in {"feature", "bugfix", "research"} and not it["has_brief"]:
+        warnings.append("missing BRIEF.md")
+    return warnings
+
+
+def cmd_intake(args: argparse.Namespace) -> int:
+    items = scan_items(include_archived=False)
+    pending_acceptance: list[dict[str, Any]] = []
+    unclaimed_active: list[dict[str, Any]] = []
+    linked_active: list[dict[str, Any]] = []
+
+    for it in items:
+        enriched = {**it, "intake_warnings": _intake_warnings(it)}
+        if it["status"] == "resolved":
+            pending_acceptance.append(enriched)
+        elif not it["host_ref"] or it["host_ref"].lower() == "local-only":
+            unclaimed_active.append(enriched)
+        else:
+            linked_active.append(enriched)
+
+    data = {
+        "counts": {
+            "pending_acceptance": len(pending_acceptance),
+            "unclaimed_active": len(unclaimed_active),
+            "linked_active": len(linked_active),
+            "total_active": len(items),
+        },
+        "pending_acceptance": pending_acceptance,
+        "unclaimed_active": unclaimed_active,
+        "linked_active": linked_active,
+    }
+    if args.json:
+        emit("intake", True, data=data, as_json=True)
+        return 0
+
+    if not items:
+        print("Intake queue is empty (0 active items in .scratch/).")
+        return 0
+
+    def _print_bucket(label: str, bucket: list[dict[str, Any]]) -> None:
+        print(f"\n[{label}] ({len(bucket)})")
+        if not bucket:
+            print("  (none)")
+            return
+        for it in bucket:
+            tasks = f"{it['tasks_done']}/{it['tasks_total']}" if it["tasks_total"] else "-"
+            warns = f" | warn: {', '.join(it['intake_warnings'])}" if it["intake_warnings"] else ""
+            print(f"  {it['id_label']} [{it['status']}] {it['slug']} ({tasks}, {it['host_ref']}) — {it['title']}{warns}")
+
+    print(f"Owner Intake Summary: {len(items)} active item(s)")
+    _print_bucket("PENDING ACCEPTANCE — resolved, awaiting 4-gate sign-off", pending_acceptance)
+    _print_bucket("UNCLAIMED ACTIVE — local-only, not yet linked to Host Item", unclaimed_active)
+    _print_bucket("LINKED ACTIVE — tracked by Host Item", linked_active)
+    return 0
+
+
+def cmd_archive(args: argparse.Namespace) -> int:
+    record = args.record.strip()
+    reason = args.reason.strip()
+    if record and args.no_record:
+        emit("archive", False, error="Use either --record <path> or --no-record --reason <why>, not both.", as_json=args.json)
+        return 2
+    if not record and not args.no_record:
+        emit(
+            "archive",
+            False,
+            error="Archive guardrail: specify --record <cold-record-path> or --no-record --reason <why>.",
+            as_json=args.json,
+        )
+        return 2
+    if args.no_record and not reason:
+        emit("archive", False, error="--no-record requires --reason <why> to document why no cold record is needed.", as_json=args.json)
+        return 2
+
+    it = find_item(args.ref, include_archived=False)
+    if not it:
+        emit("archive", False, error=f"Active item not found: {args.ref}", as_json=args.json)
+        return 1
+
+    src_dir = (ROOT / it["path"]).parent
+    item_path = src_dir / "ITEM.md"
+    update_meta_fields(item_path, {"Status": "archived"})
+    note = f"Archived to .scratch/_archive/{it['slug']}/"
+    if record:
+        note += f" (cold record: {record})"
+    else:
+        note += f" (no cold record: {reason})"
+    append_comment(item_path, note, "system")
+
+    ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+    dest_dir = ARCHIVE_DIR / it["slug"]
+    if dest_dir.exists():
+        shutil.rmtree(dest_dir)
+    shutil.move(str(src_dir), str(dest_dir))
+
+    data = {
+        "id": it["id_label"],
+        "slug": it["slug"],
+        "archived_to": str(dest_dir.relative_to(ROOT)),
+        "record": record or None,
+        "reason": reason or None,
+    }
+    if args.json:
+        emit("archive", True, data=data, as_json=True)
+    else:
+        print(f"Archived {it['id_label']} ({it['slug']}) -> {data['archived_to']}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    issues: list[str] = []
+    if not SCRATCH_DIR.is_dir():
+        if args.json:
+            emit("doctor", True, data={"issues": []}, as_json=True)
+        else:
+            print("PASS: .scratch/ does not exist yet.")
+        return 0
+
+    all_items = scan_items(include_archived=True)
+    known_refs = {str(it["id"]) for it in all_items if it["id"]} | {it["slug"] for it in all_items}
+
+    for child in sorted(SCRATCH_DIR.iterdir()):
+        if not child.is_dir() or child.name.startswith("_"):
+            continue
+        if not (child / "ITEM.md").is_file():
+            issues.append(f".scratch/{child.name}/ missing ITEM.md")
+
+    for it in scan_items(include_archived=False):
+        if it["status"] not in VALID_STATUSES:
+            issues.append(f"{it['slug']}: invalid status {it['status']!r}")
+        for dep in it["blocked_by"]:
+            dep_norm = dep.lstrip("0") or "0"
+            if dep not in known_refs and dep_norm not in known_refs:
+                issues.append(f"{it['slug']}: unknown Blocked by reference {dep!r}")
+
+    ok = len(issues) == 0
+    if args.json:
+        emit("doctor", ok, data={"issues": issues}, error=None if ok else f"{len(issues)} issue(s)", as_json=True)
+    elif ok:
+        print(f"PASS: .scratch/ doctor checked {len(scan_items())} active item(s) — 0 issues.")
+    else:
+        print(f"FAIL: {len(issues)} issue(s) found:")
+        for item in issues:
+            print(f"  - {item}")
+    return 0 if ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Manage .scratch/<slug>/ITEM.md tickets (Orca-aligned, zero-dependency).")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_new = sub.add_parser("new", help="Create a new item in .scratch/<slug>/ITEM.md.")
+    p_new.add_argument("slug", help="Lowercase slug (e.g. export-audio-fix).")
+    p_new.add_argument("--title", default="", help="Human-readable item title.")
+    p_new.add_argument("--type", choices=VALID_TYPES, default="feature")
+    p_new.add_argument("--status", choices=VALID_STATUSES, default="open")
+    p_new.add_argument("--owner", default="owner / lead")
+    p_new.add_argument("--host-ref", default="local-only", help="Linked host item ref (e.g. 'Item #12').")
+    p_new.add_argument("--branch", default="main")
+    p_new.add_argument("--blocked-by", default="none")
+    p_new.add_argument("--with-brief", action="store_true", help="Also scaffold BRIEF.md from BRIEF.TEMPLATE.md.")
+    p_new.add_argument("--json", action="store_true")
+    p_new.set_defaults(func=cmd_new)
+
+    p_list = sub.add_parser("list", help="List items in .scratch/.")
+    p_list.add_argument("--status", choices=VALID_STATUSES)
+    p_list.add_argument("--type", choices=VALID_TYPES)
+    p_list.add_argument("--ready", action="store_true", help="Only show open, unblocked items.")
+    p_list.add_argument("--all", action="store_true", help="Include archived items.")
+    p_list.add_argument("--json", action="store_true")
+    p_list.set_defaults(func=cmd_list)
+
+    p_show = sub.add_parser("show", help="Show one item by numeric ID or slug.")
+    p_show.add_argument("ref")
+    p_show.add_argument("--json", action="store_true")
+    p_show.set_defaults(func=cmd_show)
+
+    p_upd = sub.add_parser("update", help="Update item metadata fields.")
+    p_upd.add_argument("ref")
+    p_upd.add_argument("--status", choices=VALID_STATUSES)
+    p_upd.add_argument("--type", choices=VALID_TYPES)
+    p_upd.add_argument("--owner")
+    p_upd.add_argument("--host-ref")
+    p_upd.add_argument("--branch")
+    p_upd.add_argument("--blocked-by")
+    p_upd.add_argument("--json", action="store_true")
+    p_upd.set_defaults(func=cmd_update)
+
+    p_cmt = sub.add_parser("comment", help="Append a dated progress note to an item.")
+    p_cmt.add_argument("ref")
+    p_cmt.add_argument("message")
+    p_cmt.add_argument("--author", default="agent")
+    p_cmt.add_argument("--json", action="store_true")
+    p_cmt.set_defaults(func=cmd_comment)
+
+    p_app = sub.add_parser("approvals", help="Show centralized approval queue across active items.")
+    p_app.add_argument("--json", action="store_true")
+    p_app.set_defaults(func=cmd_approvals)
+
+    p_int = sub.add_parser("intake", help="Read-only Owner Bot acceptance & triage queue for .scratch/ items.")
+    p_int.add_argument("--json", action="store_true")
+    p_int.set_defaults(func=cmd_intake)
+
+    p_arc = sub.add_parser("archive", help="Archive a verified item to .scratch/_archive/ (guardrailed).")
+    p_arc.add_argument("ref")
+    p_arc.add_argument("--record", default="", help="Cold archive record path (e.g. docs/records/v1.1.0.md).")
+    p_arc.add_argument("--no-record", action="store_true", help="Explicitly archive without a cold record (requires --reason).")
+    p_arc.add_argument("--reason", default="", help="Justification when --no-record is used.")
+    p_arc.add_argument("--json", action="store_true")
+    p_arc.set_defaults(func=cmd_archive)
+
+    p_doc = sub.add_parser("doctor", help="Audit .scratch/ item hygiene.")
+    p_doc.add_argument("--json", action="store_true")
+    p_doc.set_defaults(func=cmd_doctor)
+
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

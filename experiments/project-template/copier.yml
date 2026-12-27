@@ -53,6 +53,8 @@ ts_framework:
     - astro
     - vue
     - nuxt
+    - react
+    - vite
   default: astro
   when: "{{ use_ts_web }}"
 
