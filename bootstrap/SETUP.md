@@ -10,7 +10,7 @@ origin: original
 
 | 类别 | 项 | 归属 | 默认位置 | 是否必须 |
 |---|---|---|---|---|
-| **本目录自带**（随 Git 同步） | `AGENTS.md`、`README.md`、`sops/`、`docs/`、`experiments/`、`skills/core/`、`skills/external/`、`scripts/`、`bootstrap/` | 公开仓 | `<ai_home>/` | 克隆即有 |
+| **本目录自带**（随 Git 同步） | `AGENTS.md`、`README.md`、`sops/`、`docs/`、`templates/`、`experiments/`、`skills/core/`、`skills/external/`、`scripts/`、`bootstrap/` | 公开仓 | `<ai_home>/` | 克隆即有 |
 | **本机配置** | `machine.yaml`、`registry.local.json`、`deny-patterns.txt`、`USER/SOUL/COMMUNICATION.md` | 本机私有 | `<ai_home>/.local/` | 建议配置 |
 | **外部仓库** | `external_repos_dir`（如 `open-pstack`） | 本机可指定 | `<ai_home>/.local/repos` | `dev` 档需要 |
 | **会话内容积累** | `session_archive_dir`、`session_archive_state_dir`、`ai_session_export_dir` | 本机可指定 | `<ai_home>/.local/session-archive/{archive,state}` 与 `<ai_home>/.local/upstream/ai_session_export` | 用归档 SOP 时需要 |

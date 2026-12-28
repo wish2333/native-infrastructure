@@ -24,7 +24,7 @@ origin: original
 使用 Copier 创建新项目（支持后续 `copier update` 增量同步模板升级）：
 
 ```bash
-uvx copier copy experiments/project-template <target_dir>
+uvx copier copy templates/project-template <target_dir>
 ```
 
 初始化目标仓库后启用本地 Git 钩子：
@@ -40,5 +40,5 @@ git init && git config core.hooksPath .githooks
 运行零依赖自测脚本，矩阵渲染 4 种栈组合（纯 Python、Go+MyGo、TS/Astro、Python+Vue 混合），并在临时目录校验每个生成物的 `check_repo.py` 与 `commit-msg` 门禁：
 
 ```bash
-python3 experiments/project-template/test_template.py
+python3 templates/project-template/test_template.py
 ```

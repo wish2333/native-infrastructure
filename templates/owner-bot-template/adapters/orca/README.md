@@ -4,12 +4,12 @@ origin: original
 
 # Orca 适配指引（Owner Bot）
 
-面向按 `experiments/project-template` 建好项目仓、想用 Orca 作为编排宿主的场景。通用规则以 [`../../README.md`](../../README.md) 和项目仓内的 `docs/BOT_ONBOARDING.md` 为准；本文件只写 Orca 宿主上的操作步骤。
+面向按 `templates/project-template` 建好项目仓、想用 Orca 作为编排宿主的场景。通用规则以 [`../../README.md`](../../README.md) 和项目仓内的 `docs/BOT_ONBOARDING.md` 为准；本文件只写 Orca 宿主上的操作步骤。
 
 ## 前置条件
 
 - Orca 正在运行：`orca status --json` 可返回状态。
-- 项目仓已按 `experiments/project-template/README.md` 初始化，并通过 `python3 <project-repo>/scripts/check_repo.py`。
+- 项目仓已按 `templates/project-template/README.md` 初始化，并通过 `python3 <project-repo>/scripts/check_repo.py`。
 - 本机已有至少一个 Bot，用来发起创建命令。若一个 Bot 都没有，`orca bot create` 没有可运行的 Bot 对话，需先在 Orca 界面建一个（此入口不在本指引范围）。
 
 ## 第 1 步：在 Orca 中登记项目并取得工作树选择器

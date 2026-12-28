@@ -1,7 +1,7 @@
 ---
 origin: original
-status: active
-decision: pending
+status: completed
+decision: adopt
 date: 2026-12-26
 upstream: "https://github.com/copier-org/copier"
 ---
@@ -17,9 +17,9 @@ upstream: "https://github.com/copier-org/copier"
 ## 方案对比（A vs B）
 
 - **A（基线）**：新建项目时手工拷贝旧项目文件或从零搭建，语言规范与提交钩子散落在各仓，`AGENTS.md` 随迭代自由膨胀。
-- **B（候选）**：使用 `experiments/project-template/`（Copier 驱动），按勾选栈条件装配 Python / Go(+MyGo) / TS-Web / 混合桥接包，内置跨平台 Python 3 门禁、`PROJECT.yaml` 对外接口与 `.scratch/BRIEF.TEMPLATE.md`。
+- **B（候选）**：使用 `templates/project-template/`（Copier 驱动），按勾选栈条件装配 Python / Go(+MyGo) / TS-Web / 混合桥接包，内置跨平台 Python 3 门禁、`PROJECT.yaml` 对外接口与 `.scratch/BRIEF.TEMPLATE.md`。
 - **任务集与指标**：
-  1. 用 `experiments/project-template/test_template.py` 矩阵渲染 4 种典型栈组合并全量通过生成物自带的 `check_repo.py`。
+  1. 用 `templates/project-template/test_template.py` 矩阵渲染 4 种典型栈组合并全量通过生成物自带的 `check_repo.py`。
   2. 在至少 2 个新项目或存量项目改造中验证 `AGENTS.md` 体积、门禁误报率与 `copier update` 增量同步体验。
 
 ## 结果
@@ -38,13 +38,13 @@ upstream: "https://github.com/copier-org/copier"
 
 ## 决策
 
-- [ ] `adopt` — 验证通过后迁出为独立仓库或纳入正式工作流。
+- [x] `adopt` — 2026-12-28 经主人决定转正，迁入 `templates/project-template/` 作为正式项目仓模板。
 - [ ] `adapt` — 只保留验证有效的底座与语言包。
 - [ ] `reject` — 不采纳，保留本记录作为证伪依据。
 
 ## 后续动作
 
 - 已改动文件：
-  - `experiments/project-template/`（Copier 底座、4 个语言包与自测脚本）
+  - `templates/project-template/`（Copier 底座、4 个语言包与自测脚本）
 - 待复核项：
-  - 在 2 个不同语言栈的真实新项目中试用，并验证一次模板升级后的增量同步。
+  - 模板渲染与门禁自测已通过；存量项目对齐中发现的问题继续回写模板并在后续 `copier update` 中验证增量同步。

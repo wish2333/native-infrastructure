@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency matrix self-test for experiments/project-template/.
+"""Zero-dependency matrix self-test for templates/project-template/.
 
 Renders 4 representative stack combinations into a temporary directory, then:
 1. Verifies expected stack files exist (and unselected stack files do NOT exist).

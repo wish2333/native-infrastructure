@@ -2,7 +2,7 @@
 origin: original
 ---
 
-# Owner Bot Home 模板（宿主无关实验版）
+# Owner Bot Home 模板（宿主无关）
 
 为**项目负责人 Bot**（如具体软件/站点项目 Owner）和**横向业务负责人 Bot**（如社媒获客、用户调研 Owner）提供统一的独立家园目录骨架，彻底解耦代码仓库与具体编排宿主软件。
 

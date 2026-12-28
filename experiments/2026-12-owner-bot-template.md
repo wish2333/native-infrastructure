@@ -1,7 +1,7 @@
 ---
 origin: original
-status: active
-decision: pending
+status: completed
+decision: adopt
 date: 2026-12-26
 upstream: "https://github.com/a2aproject/A2A"
 ---
@@ -17,7 +17,7 @@ upstream: "https://github.com/a2aproject/A2A"
 ## 方案对比（A vs B）
 
 - **A（基线）**：依赖单一编排软件的专属目录与命令，编排规则与具体项目强绑定，跨领域工作靠人工在多个会话间搬运上下文。
-- **B（候选）**：使用 `experiments/owner-bot-template/` 创建独立的 Owner Bot Home（`SOUL.md`、`MEMORY.md`、`memory/orchestration.md`、`agent-card.yaml`），配合 `protocol/envelope.schema.json` 与 `protocol/approval-queue.md` 实现跨 Owner 产物交接与集中审批。
+- **B（候选）**：使用 `templates/owner-bot-template/` 创建独立的 Owner Bot Home（`SOUL.md`、`MEMORY.md`、`memory/orchestration.md`、`agent-card.yaml`），配合 `protocol/envelope.schema.json` 与 `protocol/approval-queue.md` 实现跨 Owner 产物交接与集中审批。
 - **任务集与指标**：
   1. 用本模板实例化 1 个项目 Owner Bot 与 1 个横向 Owner Bot（如社媒获客或用户调研）。
   2. 跑通一次「调研/反馈 → 需求对齐与审批 → 项目仓交付 → 公开资产交接对外发布」闭环，观察代码仓零污染度、人工中转次数与审批效率。
@@ -38,13 +38,13 @@ upstream: "https://github.com/a2aproject/A2A"
 
 ## 决策
 
-- [ ] `adopt` — 验证通过后晋升为正式工作台模板与 SOP。
+- [x] `adopt` — 2026-12-28 经主人决定转正，迁入 `templates/owner-bot-template/` 作为正式工作台模板。
 - [ ] `adapt` — 只吸收跨项目稳定有效的协议片段。
 - [ ] `reject` — 不采纳，保留本记录作为证伪依据。
 
 ## 后续动作
 
 - 已改动文件：
-  - `experiments/owner-bot-template/`（Bot Home 模板、编排规范、Agent Card 与跨 Bot 信封协议）
+  - `templates/owner-bot-template/`（Bot Home 模板、编排规范、Agent Card 与跨 Bot 信封协议）
 - 待复核项：
-  - 选 1 个已有项目 + 1 个横向 Bot（社媒获客或用户调研）完成首轮真实闭环试跑，回收信噪比与边界数据。
+  - 已在多个真实 Bot Home 对齐验证；后续横向 Bot 首轮闭环数据继续作为运行反馈回收。

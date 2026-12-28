@@ -8,7 +8,7 @@
 
 | 层次 | 位置 | 内容 |
 |---|---|---|
-| **原创框架与展示层** | `skills/core/`、`sops/`、`docs/`、`experiments/` | 随仓库分发的原创核心技能、跨工具 SOP、架构/ADR、一手观点、A/B 评测记录与脱敏样例 |
+| **原创框架与展示层** | `skills/core/`、`sops/`、`docs/`、`templates/`、`experiments/` | 随仓库分发的原创核心技能、跨工具 SOP、架构/ADR、一手观点、正式模板、A/B 评测记录与脱敏样例 |
 | **外部技能纯意图目录** | `skills/external/` | 上游仓库地址、安装说明与参数化软链脚本（`install.py`）——不 vendor 第三方源码，也不手抄动态版本/hash |
 | **本机私有与可变状态** | `<ai_home>/.local/`（已被 `.gitignore` 忽略；跨设备个人私有技能/插件另置独立私有仓） | `machine.yaml`、个人模板副本、会话归档与状态、外部仓库克隆、私有技能叠加表、禁词表（零密钥入仓） |
 
@@ -37,7 +37,8 @@
 - `bootstrap/` — 新设备引导（`SETUP.md`）、`machine.example.yaml` 与 3 份个人配置空白模板。
 - `skills/` — `core/`（核心技能）、`templates/`（预留）、`external/`（纯意图目录与安装脚本）、`registry.public.json`。
 - `sops/` — 可移植的标准操作流程（开发、阅读、知识治理、会话归档、规则晋升、上下文 ROI 审计）。
-- `experiments/` — A/B 评测模板（`TEMPLATE.md`）、采纳/拒绝记录，以及 `project-template/`、`owner-bot-template/` 实验模板。
+- `templates/` — 转正后的正式模板：`owner-bot-template/`（宿主无关的 Owner Bot Home 与跨 Bot 协议）与 `project-template/`（Copier 双层项目仓模板）。
+- `experiments/` — A/B 评测模板（`TEMPLATE.md`）与采纳/拒绝记录，保留历史实验证据。
 - `docs/` — `architecture/`（架构）、`decisions/`（ADR）、`opinions/`（实践后的一手观点）、`examples/`（虚构脱敏样例）。
 - `scripts/` — `setup_check.py`（只读体检）、`registry.py`（双层登记合并与软链装配）、`check_skills.py`（技能与文档门禁）、`check_public_boundary.py`（公开边界校验），以及 `session-archive/` 跨平台归档脚本。
 
