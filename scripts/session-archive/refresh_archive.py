@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """跨平台增量刷新私有跨工具会话归档。
 
+上游 source 由本脚本导出；Hermes、Orca bot 与 subagent 补充源由
+extra_export.py 导出，均随本脚本一起运行。
+
 配置解析优先级（从高到低）：
   CLI 参数 -> 环境变量 -> machine.yaml -> 默认值（<ai_home>/.local/...）
 
@@ -15,6 +18,7 @@
   python3 scripts/session-archive/refresh_archive.py --dry-run
   python3 scripts/session-archive/refresh_archive.py
   python3 scripts/session-archive/refresh_archive.py --full
+  python3 scripts/session-archive/refresh_archive.py --snapshot-bots
 """
 
 from __future__ import annotations
@@ -56,6 +60,11 @@ def main() -> int:
     parser.add_argument("--sources", nargs="+", help="上游 source 列表（优先于 SESSION_ARCHIVE_SOURCES）")
     parser.add_argument("--full", action="store_true", help="重写未变更会话")
     parser.add_argument("--dry-run", action="store_true", help="仅统计，不写文件或状态")
+    parser.add_argument(
+        "--snapshot-bots",
+        action="store_true",
+        help="可选：刷新完成后保存本机 Orca Bot 配置快照",
+    )
     args = parser.parse_args()
 
     def_archive, def_state, def_upstream = _load_defaults(args.config)
@@ -128,7 +137,23 @@ def main() -> int:
         str(state_dir / "extra.state.json"),
         *extra_flags,
     ]
-    return subprocess.run(extra_cmd).returncode
+    extra_rc = subprocess.run(extra_cmd).returncode
+    if extra_rc != 0 or not args.snapshot_bots:
+        return extra_rc
+
+    snap_cmd = [
+        sys.executable,
+        str(SCRIPT_DIR / "snapshot_orca_bots.py"),
+        "--state",
+        str(state_dir / "orca-bots-snapshot.state.json"),
+    ]
+    if args.config:
+        snap_cmd += ["--config", args.config]
+    if args.full:
+        snap_cmd.append("--full")
+    if args.dry_run:
+        snap_cmd.append("--dry-run")
+    return subprocess.run(snap_cmd).returncode
 
 
 if __name__ == "__main__":

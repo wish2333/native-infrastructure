@@ -3,6 +3,7 @@
 
 Covers:
   - hermes: all visible user/assistant turns from the local Hermes SQLite store
+  - orca: local Orca bot chats (Home and threads) from the Orca session store
   - dsh-subagent: DeepSeek Harness sessions whose origin is `subagent`
   - grok-subagent: Grok sessions whose summary kind is `subagent`
   - claude-subagent: Claude Code sidechain transcripts under subagents/
@@ -18,8 +19,11 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +70,11 @@ from ai_session_export.utils import (  # noqa: E402
     unique_output_path,
 )
 
+try:  # newer upstream releases expose session-id-aware path recovery
+    from ai_session_export.utils import session_aware_output_path  # noqa: E402
+except ImportError:  # pragma: no cover - fallback for older pinned clones
+    session_aware_output_path = None  # type: ignore[assignment]
+
 ARCHIVE_DEFAULT = Path(os.environ["SESSION_ARCHIVE_DIR"]) if os.environ.get("SESSION_ARCHIVE_DIR") else None
 STATE_DEFAULT = (
     Path(os.environ["SESSION_ARCHIVE_STATE_DIR"]) / "extra.state.json"
@@ -76,6 +85,22 @@ HERMES_DB_DEFAULT = Path.home() / ".hermes" / "state.db"
 DSH_SESSIONS_DEFAULT = Path.home() / ".dsh" / "sessions"
 GROK_SESSIONS_DEFAULT = Path.home() / ".grok" / "sessions"
 CLAUDE_PROJECTS_DEFAULT = Path.home() / ".claude" / "projects"
+ORCA_BOTS_DEFAULT = Path(os.environ.get("ORCA_BOTS_DIR") or (Path.home() / ".orca" / "bots"))
+
+
+def _default_orca_support_dir() -> Path:
+    configured = os.environ.get("ORCA_SUPPORT_DIR")
+    if configured:
+        return Path(configured).expanduser()
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "orca"
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(appdata) / "orca"
+    return Path.home() / ".config" / "orca"
+
+
+ORCA_SUPPORT_DEFAULT = _default_orca_support_dir()
 
 SYSTEM_REMINDER_PATTERN = re.compile(r"<system-reminder>.*?</system-reminder>", re.DOTALL)
 RUNTIME_CONTEXT_PREFIX = "Current runtime context."
@@ -128,12 +153,23 @@ def upsert(
     previous = state_src.get(key) if isinstance(state_src.get(key), dict) else {}
     existing = previous.get("output_file")
     path = output_dir / existing if isinstance(existing, str) and existing else None
-    if path is not None and path.is_file():
+    if path is not None and not path.is_file():
+        path = None
+    if path is None:
+        if session_aware_output_path is not None:
+            # Recover an existing archive file by frontmatter session_id so a
+            # missing state file never creates `_2` duplicates for long-running
+            # sessions such as an Orca bot Home chat.
+            path = session_aware_output_path(output_dir, record.session_id, record.date, record.title)
+        else:
+            path = unique_output_path(output_dir, record.date, record.title)
+    if path.is_file():
         if not full and path.read_text(encoding="utf-8") == text:
+            if not dry_run:
+                state_src[key] = {"output_file": path.name}
             return "unchanged"
         status = "updated"
     else:
-        path = unique_output_path(output_dir, record.date, record.title)
         status = "created"
     if not dry_run:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -267,6 +303,347 @@ def export_hermes(
             "parent_session_id": session["parent_session_id"],
         }
         _bump(summary, upsert(state_src, output_dir, sid, record, extras, full=full, dry_run=dry_run))
+    return summary
+
+
+# ------------------------------------------------------------------------- Orca
+
+
+def _orca_bots(bots_dir: Path) -> list[tuple[str, str, str, Path]]:
+    """Return (bot name, bot id, agent, bot dir) for local Orca bots."""
+    bots: list[tuple[str, str, str, Path]] = []
+    if not bots_dir.is_dir():
+        return bots
+    for bot_file in sorted(bots_dir.glob("*/bot.json")):
+        try:
+            data = json.loads(bot_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        name = str(data.get("name") or "").strip()
+        if not name:
+            continue
+        bots.append((name, str(data.get("id") or ""), str(data.get("agent") or ""), bot_file.parent))
+    return bots
+
+
+def _orca_bot_chats(orca_cli: str, bot_name: str) -> list[dict[str, Any]]:
+    proc = subprocess.run(
+        [orca_cli, "bot", "chats", "--bot", bot_name, "--all", "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip().splitlines()
+        raise RuntimeError(f"orca bot chats failed for {bot_name}: {detail[-1] if detail else proc.returncode}")
+    data = json.loads(proc.stdout)
+    if not isinstance(data, dict) or not data.get("ok"):
+        raise RuntimeError(f"orca bot chats returned an error for {bot_name}")
+    chats = (data.get("result") or {}).get("chats") or []
+    return [chat for chat in chats if isinstance(chat, dict) and chat.get("id")]
+
+
+def _orca_message_text(payload: Any) -> tuple[str, int | None]:
+    if not isinstance(payload, dict):
+        return "", None
+    body = payload.get("body")
+    blocks = body.get("blocks") if isinstance(body, dict) else None
+    if not isinstance(blocks, list):
+        return "", None
+    parts: list[str] = []
+    for block in blocks:
+        if isinstance(block, dict) and block.get("type") == "text" and isinstance(block.get("text"), str):
+            if block["text"].strip():
+                parts.append(block["text"].rstrip())
+    observed = payload.get("observedAt")
+    when = observed if isinstance(observed, (int, float)) and not isinstance(observed, bool) else None
+    return "\n\n".join(parts).strip(), int(when) if when else None
+
+
+def _messages_hash(messages: list[MessageTurn]) -> str:
+    payload = [[message.role, message.time_created, message.content] for message in messages]
+    return hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _read_archive_frontmatter(path: Path) -> dict[str, str]:
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(65536)
+    except OSError:
+        return {}
+    if not head.startswith("---"):
+        return {}
+    end = head.find("\n---", 3)
+    if end == -1:
+        return {}
+    data: dict[str, str] = {}
+    for line in head[4:end].splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        data[key.strip()] = value.strip().strip('"').strip("'")
+    return data
+
+
+def _recover_exported_count(output_dir: Path, session_id: str) -> int:
+    """Recover how many session messages are already archived for one chat."""
+    if not output_dir.is_dir():
+        return 0
+    exported = 0
+    for item in sorted(output_dir.glob("*.md")):
+        meta = _read_archive_frontmatter(item)
+        if meta.get("session_id") != session_id:
+            continue
+        try:
+            count = int(meta.get("message_count") or 0)
+            offset = int(meta.get("message_offset") or 0)
+        except ValueError:
+            continue
+        exported = max(exported, offset + count)
+    return exported
+
+
+def _split_messages_by_day_and_segment(
+    messages: list[MessageTurn],
+    metas: list[dict[str, Any]],
+    fallback_day: str,
+) -> list[tuple[str, int, dict[str, Any], list[MessageTurn]]]:
+    """Group ordered messages by local calendar day and context-clear segment.
+
+    Orca keeps a cleared chat in the same session_id/journal: a hidden-free
+    ``kind='status'`` row with ``context_clear=1`` marks the boundary. Grouping
+    by both attributes keeps pre-clear and post-clear turns in separate archive
+    files even when the clear happens on the same calendar day.
+    """
+    groups: list[tuple[str, int, dict[str, Any], list[MessageTurn]]] = []
+    last_day = fallback_day
+    for message, meta in zip(messages, metas):
+        when = message.time_created
+        if isinstance(when, (int, float)) and not isinstance(when, bool) and when > 0:
+            last_day = datetime.fromtimestamp(when / 1000).date().isoformat()
+        segment = int(meta.get("context_segment") or 1)
+        if not groups or groups[-1][0] != last_day or groups[-1][1] != segment:
+            groups.append((last_day, segment, meta, [message]))
+        else:
+            groups[-1][3].append(message)
+    return groups
+
+
+def export_orca(
+    output_dir: Path,
+    state_src: dict[str, Any],
+    *,
+    support_dir: Path,
+    bots_dir: Path,
+    orca_cli: str | None,
+    full: bool,
+    dry_run: bool,
+) -> dict[str, Any]:
+    summary = {"scanned": 0, "skipped": 0}
+    cli = orca_cli or shutil.which("orca")
+    if not cli:
+        summary["error"] = "orca CLI not found (set --orca-cli or ORCA_CLI)"
+        return summary
+    db_path = support_dir / "agent-session-domain.db"
+    if not db_path.is_file():
+        summary["error"] = f"orca session database not found: {db_path}"
+        return summary
+    bots = _orca_bots(bots_dir)
+    if not bots:
+        return summary
+
+    with tempfile.TemporaryDirectory(prefix="orca-archive-") as tmp:
+        snapshot = Path(tmp) / "agent-session-domain.db"
+        shutil.copy2(db_path, snapshot)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(db_path) + suffix)
+            if sidecar.is_file():
+                shutil.copy2(sidecar, Path(str(snapshot) + suffix))
+        conn = sqlite3.connect(str(snapshot))
+        try:
+            for bot_name, bot_id, agent, bot_dir in bots:
+                try:
+                    chats = _orca_bot_chats(cli, bot_name)
+                except Exception as error:
+                    summary.setdefault("errors", []).append(f"{bot_name}: {error}")
+                    continue
+                for chat in chats:
+                    summary["scanned"] += 1
+                    chat_id = str(chat["id"])
+                    rows = conn.execute(
+                        "SELECT ordinal, message_role, payload_json, context_clear FROM journal_items "
+                        "WHERE session_id = ? AND hidden = 0 AND ("
+                        "  (kind = 'message' AND message_role IN ('user', 'assistant'))"
+                        "  OR context_clear = 1"
+                        ") ORDER BY epoch, ordinal",
+                        (chat_id,),
+                    ).fetchall()
+                    messages: list[MessageTurn] = []
+                    message_metas: list[dict[str, Any]] = []
+                    context_segment = 1
+                    current_clear: dict[str, Any] | None = None
+                    for _, role, raw, context_clear in rows:
+                        try:
+                            payload = json.loads(raw)
+                        except (TypeError, json.JSONDecodeError):
+                            continue
+                        if context_clear:
+                            body = payload.get("body") if isinstance(payload, dict) else None
+                            detail = body.get("contextClear") if isinstance(body, dict) else None
+                            context_segment += 1
+                            current_clear = {"context_segment": context_segment}
+                            cleared_at = detail.get("clearedAt") if isinstance(detail, dict) else None
+                            if isinstance(cleared_at, (int, float)) and not isinstance(cleared_at, bool) and cleared_at > 0:
+                                current_clear["context_cleared_at"] = datetime.fromtimestamp(
+                                    cleared_at / 1000
+                                ).isoformat(timespec="seconds")
+                            operation_id = detail.get("operationId") if isinstance(detail, dict) else None
+                            if isinstance(operation_id, str) and operation_id.strip():
+                                current_clear["context_clear_operation_id"] = operation_id.strip()
+                            continue
+                        text, when = _orca_message_text(payload)
+                        if not text:
+                            continue
+                        messages.append(
+                            MessageTurn(
+                                role="user" if role == "user" else "assistant",
+                                content=text,
+                                time_created=when,
+                            )
+                        )
+                        meta: dict[str, Any] = {"context_segment": context_segment}
+                        if current_clear is not None:
+                            meta.update(current_clear)
+                        message_metas.append(meta)
+                    if not messages:
+                        summary["skipped"] += 1
+                        continue
+                    first_ms = next((m.time_created for m in messages if m.time_created), None)
+                    fallback_ms = chat.get("lastActivityAt")
+                    if first_ms is None and isinstance(fallback_ms, (int, float)) and fallback_ms > 0:
+                        first_ms = int(fallback_ms)
+                    if first_ms is None:
+                        summary["skipped"] += 1
+                        continue
+                    fallback_date = datetime.fromtimestamp(first_ms / 1000).date().isoformat()
+                    chat_title = str(chat.get("title") or "").strip()
+                    is_home = bool(chat.get("home"))
+                    previous = state_src.get(chat_id) if isinstance(state_src.get(chat_id), dict) else {}
+                    split_mode = is_home or previous.get("mode") == "day-chunks"
+                    extras_common = {
+                        "bot_name": bot_name,
+                        "bot_id": bot_id,
+                        "agent": agent,
+                        "chat_title": chat_title,
+                    }
+                    if split_mode:
+                        # Bot Home / main chats are long-lived: archive only new messages
+                        # as immutable per-day chunk files instead of rewriting one growing file.
+                        home_title = f"{bot_name} · Home"
+                        chunks_previous = previous.get("chunks") if isinstance(previous.get("chunks"), list) else []
+                        if previous.get("mode") == "day-chunks" and isinstance(previous.get("exported_count"), int):
+                            exported = int(previous["exported_count"])
+                        else:
+                            exported = _recover_exported_count(output_dir, chat_id)
+                        current_hash = _messages_hash(messages)
+                        if exported > len(messages):
+                            summary.setdefault("warnings", []).append(
+                                f"{bot_name} {chat_id[:8]}: archived count {exported} > current {len(messages)}; reset"
+                            )
+                            exported = len(messages)
+                        elif (
+                            previous.get("prefix_hash")
+                            and exported > 0
+                            and _messages_hash(messages[:exported]) != previous.get("prefix_hash")
+                        ):
+                            summary.setdefault("warnings", []).append(
+                                f"{bot_name} {chat_id[:8]}: archived prefix changed; continue from offset {exported}"
+                            )
+                        delta = messages[exported:]
+                        if not delta:
+                            _bump(summary, "unchanged")
+                            if not dry_run:
+                                state_src[chat_id] = {
+                                    "mode": "day-chunks",
+                                    "exported_count": len(messages),
+                                    "prefix_hash": current_hash,
+                                    "chunks": chunks_previous,
+                                }
+                            continue
+                        offset = exported
+                        chunks_now = list(chunks_previous)
+                        delta_metas = message_metas[exported:]
+                        for day, segment, meta, day_messages in _split_messages_by_day_and_segment(
+                            delta, delta_metas, fallback_date
+                        ):
+                            record = SessionRecord(
+                                source="orca",
+                                session_id=chat_id,
+                                title=home_title,
+                                date=day,
+                                messages=day_messages,
+                                project_directory=str(bot_dir),
+                            )
+                            extras = {
+                                **extras_common,
+                                "chat_kind": "home",
+                                "chunk_mode": "day",
+                                "context_segment": segment,
+                                "context_cleared_at": meta.get("context_cleared_at"),
+                                "context_clear_operation_id": meta.get("context_clear_operation_id"),
+                                "message_offset": offset,
+                                "session_message_total": len(messages),
+                            }
+                            if dry_run:
+                                _bump(summary, "created")
+                            else:
+                                output_dir.mkdir(parents=True, exist_ok=True)
+                                path = unique_output_path(output_dir, day, home_title)
+                                atomic_write_archive(path, render_with_extras(record, extras).encode("utf-8"))
+                                chunks_now.append(
+                                    {
+                                        "output_file": path.name,
+                                        "day": day,
+                                        "context_segment": segment,
+                                        "context_cleared_at": meta.get("context_cleared_at"),
+                                        "message_offset": offset,
+                                        "message_count": len(day_messages),
+                                    }
+                                )
+                                _bump(summary, "created")
+                            offset += len(day_messages)
+                        if not dry_run:
+                            state_src[chat_id] = {
+                                "mode": "day-chunks",
+                                "exported_count": len(messages),
+                                "prefix_hash": current_hash,
+                                "chunks": chunks_now,
+                            }
+                        continue
+                    if chat_title:
+                        title = chat_title
+                    else:
+                        first_user = next((m.content for m in messages if m.role == "user"), "")
+                        title = first_user.splitlines()[0][:120] if first_user else chat_id
+                    record = SessionRecord(
+                        source="orca",
+                        session_id=chat_id,
+                        title=title,
+                        date=fallback_date,
+                        messages=messages,
+                        project_directory=str(bot_dir),
+                    )
+                    extras = {
+                        **extras_common,
+                        "chat_kind": "thread",
+                    }
+                    _bump(summary, upsert(state_src, output_dir, chat_id, record, extras, full=full, dry_run=dry_run))
+        finally:
+            conn.close()
     return summary
 
 
@@ -659,6 +1036,9 @@ def run_source(
     full: bool,
     dry_run: bool,
     hermes_db: Path,
+    orca_support: Path,
+    orca_bots: Path,
+    orca_cli: str | None,
     dsh_sessions: Path,
     grok_sessions: Path,
     claude_projects: Path,
@@ -666,6 +1046,16 @@ def run_source(
     state_src = state.setdefault("sources", {}).setdefault(source, {})
     if source == "hermes":
         result = export_hermes(archive / "hermes", state_src, db_path=hermes_db, full=full, dry_run=dry_run)
+    elif source == "orca":
+        result = export_orca(
+            archive / "orca",
+            state_src,
+            support_dir=orca_support,
+            bots_dir=orca_bots,
+            orca_cli=orca_cli,
+            full=full,
+            dry_run=dry_run,
+        )
     elif source == "dsh-subagent":
         result = export_dsh_subagents(archive / "dsh", state_src, sessions_dir=dsh_sessions, full=full, dry_run=dry_run)
     elif source == "grok-subagent":
@@ -681,13 +1071,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--source",
-        choices=["all", "hermes", "dsh-subagent", "grok-subagent", "claude-subagent"],
+        choices=["all", "hermes", "orca", "dsh-subagent", "grok-subagent", "claude-subagent"],
         default="all",
     )
     parser.add_argument("--upstream-src", type=Path, default=None, help="Path to grapeot/ai_session_export/src")
     parser.add_argument("--archive", type=Path, default=ARCHIVE_DEFAULT, required=ARCHIVE_DEFAULT is None)
     parser.add_argument("--state", type=Path, default=STATE_DEFAULT, required=STATE_DEFAULT is None)
     parser.add_argument("--hermes-db", type=Path, default=HERMES_DB_DEFAULT)
+    parser.add_argument("--orca-support-dir", type=Path, default=ORCA_SUPPORT_DEFAULT)
+    parser.add_argument("--orca-bots-dir", type=Path, default=ORCA_BOTS_DEFAULT)
+    parser.add_argument("--orca-cli", default=os.environ.get("ORCA_CLI") or None)
     parser.add_argument("--dsh-sessions", type=Path, default=DSH_SESSIONS_DEFAULT)
     parser.add_argument("--grok-sessions", type=Path, default=GROK_SESSIONS_DEFAULT)
     parser.add_argument("--claude-projects", type=Path, default=CLAUDE_PROJECTS_DEFAULT)
@@ -696,7 +1089,11 @@ def main() -> int:
     args = parser.parse_args()
 
     state = load_state(args.state)
-    sources = ["hermes", "dsh-subagent", "grok-subagent", "claude-subagent"] if args.source == "all" else [args.source]
+    sources = (
+        ["hermes", "orca", "dsh-subagent", "grok-subagent", "claude-subagent"]
+        if args.source == "all"
+        else [args.source]
+    )
     results = []
     for source in sources:
         try:
@@ -707,6 +1104,9 @@ def main() -> int:
                 full=args.full,
                 dry_run=args.dry_run,
                 hermes_db=args.hermes_db,
+                orca_support=args.orca_support_dir,
+                orca_bots=args.orca_bots_dir,
+                orca_cli=args.orca_cli,
                 dsh_sessions=args.dsh_sessions,
                 grok_sessions=args.grok_sessions,
                 claude_projects=args.claude_projects,

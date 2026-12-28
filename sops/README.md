@@ -11,6 +11,6 @@ origin: original
 - [`dev-workflow.md`](dev-workflow.md) — 轻/重两档开发流程，收尾对接仓库真实校验门禁。
 - [`reading-to-notes.md`](reading-to-notes.md) — 取源、带判断阅读、独立成篇笔记与选择性技能蒸馏。
 - [`knowledge-governance.md`](knowledge-governance.md) — 收件箱、判收、结构化入库、索引、脱敏与周期巡检。
-- [`session-archive.md`](session-archive.md) — 私有跨工具增量会话归档（含 Hermes 与 subagent）及词法优先检索。
+- [`session-archive.md`](session-archive.md) — 私有跨工具增量会话归档（含 Hermes、Orca 与 subagent）、词法优先检索与周期分析闭环。
 - [`rule-promotion.md`](rule-promotion.md) — 人工门控的「提议 → 审批 → 合入」规则晋升闭环。
 - [`context-roi-audit.md`](context-roi-audit.md) — 低频上下文 ROI 审计：把可强制执行的文字下沉为代码/lint/测试，按需做盲法 A/B/C 消融。
