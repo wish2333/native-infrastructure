@@ -5,12 +5,10 @@ description: >
   Use when the user wants to create a new skill from scratch, rewrite or tighten an existing SKILL.md,
   run evals or A/B compare a skill's effect, fix a skill that never fires (or fires wrongly),
   benchmark skill performance, or tune a skill description for triggering accuracy.
-version: 1.1.0
-author: Hermes Agent
 license: MIT
 metadata:
-  hermes:
-    tags: [skill-authoring, evals, description-tuning, benchmarking]
+  version: "1.1.0"
+  tags: [skill-authoring, evals, description-tuning, benchmarking]
 ---
 
 # Skill Creator

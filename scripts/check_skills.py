@@ -36,6 +36,13 @@ DYNAMIC_CATALOG_KEYS = {"hash", "commit", "version", "updated", "updatedAt", "in
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
 VALID_ORIGINS = {"original", "adapted", "reference"}
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+ALLOWED_TOP_KEYS = {"name", "description", "license", "metadata"}
+ALLOWED_METADATA_KEYS = {
+    "version", "tags", "trigger", "source", "source-framework",
+    "upstream", "upstream-version", "local-change", "based-on",
+    "note", "type", "lifecycle",
+}
+ALLOWED_SKILL_SUBDIRS = {"scripts", "references", "assets", "evals", "rules", "dictionary", "snippets", "tools"}
 # Host-specific vocabulary borrowed from pstack's adapter term list. Core skills
 # are shared across hosts by symlink, so they must not depend on one host's
 # tools or paths. Add a term here when a host-specific leak was caught in review.
@@ -115,10 +122,43 @@ def strip_code_blocks(text: str) -> str:
     return FENCE_RE.sub("", text)
 
 
+def check_frontmatter_whitelist(sdir: Path, text: str) -> list[str]:
+    issues: list[str] = []
+    if not text.startswith("---\n"):
+        return issues
+    end = text.find("\n---", 4)
+    if end == -1:
+        return issues
+    in_meta = False
+    for raw in text[4:end].splitlines():
+        if not raw.strip() or raw.strip().startswith("#"):
+            continue
+        if not raw.startswith((" ", "\t")):
+            if ":" in raw:
+                k = raw.split(":", 1)[0].strip()
+                in_meta = k == "metadata"
+                if k not in ALLOWED_TOP_KEYS:
+                    issues.append(f"{sdir.name}: frontmatter key {k!r} not in allowlist {sorted(ALLOWED_TOP_KEYS)}")
+        elif in_meta and raw.startswith("  ") and not raw.startswith("    "):
+            stripped = raw.strip()
+            if ":" in stripped and not stripped.startswith("-"):
+                mk = stripped.split(":", 1)[0].strip()
+                if mk not in ALLOWED_METADATA_KEYS:
+                    issues.append(f"{sdir.name}: metadata key {mk!r} not in allowlist")
+    for child in sorted(sdir.iterdir()):
+        if child.is_dir() and not child.name.startswith(".") and child.name != "__pycache__":
+            if child.name not in ALLOWED_SKILL_SUBDIRS:
+                issues.append(f"{sdir.name}: subdir {child.name!r} not in allowlist {sorted(ALLOWED_SKILL_SUBDIRS)}")
+    return issues
+
+
 def check_skill_files(sdir: Path) -> list[str]:
     """Portability checks for every markdown file shipped inside one skill."""
     issues: list[str] = []
     root = sdir.resolve()
+    skill_md = sdir / "SKILL.md"
+    if skill_md.is_file():
+        issues.extend(check_frontmatter_whitelist(sdir, skill_md.read_text(encoding="utf-8", errors="replace")))
     for md in sorted(sdir.rglob("*.md")):
         rel = md.relative_to(sdir)
         text = md.read_text(encoding="utf-8", errors="replace")
@@ -253,7 +293,7 @@ def check_doc_script_refs() -> list[str]:
             for pat, kind in ((EXEC_SCRIPT_RE, "executable script"), (REPO_SCRIPT_RE, "repo script path")):
                 for m in pat.finditer(line):
                     raw = m.group(1)
-                    if raw.startswith(("http://", "https://")):
+                    if raw.startswith(("http://", "https://", "<project-repo>/")):
                         continue
                     cand_root = (root / raw).resolve()
                     cand_rel = (doc.parent / raw).resolve()

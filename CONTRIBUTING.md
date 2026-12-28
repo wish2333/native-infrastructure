@@ -35,5 +35,5 @@ origin: original
 
 - **优先跨平台 Python 3**：公开目录禁止新增 `.sh` / bash 专用脚本，确保 macOS、Linux、Windows 终端行为一致。
 - **脚本自带说明**：每个脚本子目录配 `README.md`，每个脚本提供模块 docstring 与 `--help`，通过 CLI 参数或环境变量接收路径，缺失必填项或外部依赖时立刻报错退出。
-- **公开文档零僵尸命令**：公开跟踪的任意 Markdown 文档里出现可执行脚本调用或 `scripts/`、`skills/` 脚本路径，必须在仓库内真实存在（禁用 `<placeholder>` 逃生口，由 `python3 scripts/check_skills.py --check-counts` 强制检查）。
+- **公开文档零僵尸命令**：公开跟踪的任意 Markdown 文档里出现本仓可执行脚本调用或 `scripts/`、`skills/` 脚本路径，必须在仓库内真实存在（禁用本仓 `scripts/<placeholder>` 逃生口；模板文档示范下游项目仓命令须显式加 `<project-repo>/` 前缀，由 `python3 scripts/check_skills.py --check-counts` 强制检查）。
 - **协议边界**：没有明确开源协议的第三方代码不得 vendor 进公开仓，改为通过环境变量、参数或 `machine.yaml` 引用外部克隆。

@@ -109,6 +109,28 @@ def check_gitignore_allowlist(patterns: list[tuple[str, re.Pattern[str]]]) -> li
     return issues
 
 
+def check_root_unallowlisted_files() -> list[str]:
+    """Fail if any regular file in repo root is outside the .gitignore allowlist."""
+    gi = ROOT / ".gitignore"
+    if not gi.is_file():
+        return []
+    allowed_root_files = {".DS_Store"}
+    for raw in gi.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line.startswith("!") and not line.endswith("/"):
+            name = line[1:].lstrip("/")
+            if "/" not in name:
+                allowed_root_files.add(name)
+    issues: list[str] = []
+    for entry in sorted(ROOT.iterdir()):
+        if entry.is_file() and entry.name not in allowed_root_files:
+            issues.append(
+                f"{entry.name} [root-unallowlisted-file] "
+                "(move local/private files under .local/ instead of repo root)"
+            )
+    return issues
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check public boundary before committing.")
     parser.add_argument("--staged", action="store_true", help="Scan only staged files.")
@@ -119,6 +141,7 @@ def main() -> int:
 
     files = list_target_files(args.staged)
     findings = check_gitignore_allowlist(local_patterns)
+    findings.extend(check_root_unallowlisted_files())
     for rel in files:
         findings.extend(scan_file(rel, all_patterns))
 
