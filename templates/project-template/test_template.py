@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency matrix self-test for templates/project-template/.
 
-Renders 4 representative stack combinations into a temporary directory, then:
+Renders 5 representative stack combinations into a temporary directory, then:
 1. Verifies expected stack files exist (and unselected stack files do NOT exist).
 2. Runs each rendered project's `scripts/check_repo.py` gate.
 3. Tests each rendered `.githooks/commit-msg` against both a valid and an invalid commit message.
@@ -205,7 +205,7 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Render and validate all 4 project-template stack combinations.")
+    parser = argparse.ArgumentParser(description="Render and validate all 5 project-template stack combinations.")
     parser.parse_args()
 
     all_issues: list[str] = []

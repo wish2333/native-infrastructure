@@ -19,14 +19,14 @@ upstream: "https://github.com/copier-org/copier"
 - **A（基线）**：新建项目时手工拷贝旧项目文件或从零搭建，语言规范与提交钩子散落在各仓，`AGENTS.md` 随迭代自由膨胀。
 - **B（候选）**：使用 `templates/project-template/`（Copier 驱动），按勾选栈条件装配 Python / Go(+MyGo) / TS-Web / 混合桥接包，内置跨平台 Python 3 门禁、`PROJECT.yaml` 对外接口与 `.scratch/BRIEF.TEMPLATE.md`。
 - **任务集与指标**：
-  1. 用 `templates/project-template/test_template.py` 矩阵渲染 4 种典型栈组合并全量通过生成物自带的 `check_repo.py`。
+  1. 用 `templates/project-template/test_template.py` 矩阵渲染 5 种典型栈组合并全量通过生成物自带的 `check_repo.py`。
   2. 在至少 2 个新项目或存量项目改造中验证 `AGENTS.md` 体积、门禁误报率与 `copier update` 增量同步体验。
 
 ## 结果
 
 | 指标 | A（基线） | B（候选） | 备注 |
 |---|---|---|---|
-| 模板渲染与自测 | 无自动化验证 | 已通过 4 组栈矩阵渲染 + 门禁自测 | `test_template.py` 验证通过 |
+| 模板渲染与自测 | 无自动化验证 | 已通过 5 组栈矩阵渲染 + 门禁自测 | `test_template.py` 验证通过 |
 | 热上下文体积 | 2.6 KB–15.6 KB（易失控） | 硬上限 ≤ 4 KB | 由 `check_repo.py` 机械守门 |
 | 长期演进同步 | 手工复制，容易漂移 | Copier 三方合并更新 | 待在真实项目演进中验证 |
 

@@ -37,7 +37,7 @@ git init && git config core.hooksPath .githooks
 
 ## 自测矩阵
 
-运行零依赖自测脚本，矩阵渲染 4 种栈组合（纯 Python、Go+MyGo、TS/Astro、Python+Vue 混合），并在临时目录校验每个生成物的 `check_repo.py` 与 `commit-msg` 门禁：
+运行零依赖自测脚本，矩阵渲染 5 种栈组合（纯 Python、Go+MyGo、TS/Astro、TS/React、Python+Vue 混合），并在临时目录校验每个生成物的 `check_repo.py`、`item.py` 与 `commit-msg` 门禁：
 
 ```bash
 python3 templates/project-template/test_template.py
