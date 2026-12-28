@@ -33,6 +33,8 @@ uvx copier copy experiments/project-template <target_dir>
 git init && git config core.hooksPath .githooks
 ```
 
+建好项目后若要用 Owner Bot 接管：Bot 侧通用模板见 [`../owner-bot-template/README.md`](../owner-bot-template/README.md)，使用 Orca 宿主时按 [`../owner-bot-template/adapters/orca/README.md`](../owner-bot-template/adapters/orca/README.md) 操作。
+
 ## 自测矩阵
 
 运行零依赖自测脚本，矩阵渲染 4 种栈组合（纯 Python、Go+MyGo、TS/Astro、Python+Vue 混合），并在临时目录校验每个生成物的 `check_repo.py` 与 `commit-msg` 门禁：
