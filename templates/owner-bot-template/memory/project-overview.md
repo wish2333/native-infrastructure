@@ -6,7 +6,7 @@ origin: original
 
 > **硬预算：≤ 50 行 / 2.5 KB**。
 > 只写无法从代码或运行态无歧义推导的慢变事实、人类意图与负约束。
-> 当前分支、HEAD、脏文件、活跃 items、门禁结果与最新冷存档等动态现状，一律现场运行 `<project-repo>/scripts/item.py snapshot` 探测，严禁手抄进本文件。
+> 当前分支、HEAD、脏文件、活跃本地工作包、门禁结果与最新冷存档等动态现状，一律现场运行 `<project-repo>/scripts/item.py snapshot` 探测，严禁手抄进本文件。
 > 不得写入密钥、token 或与本项目无关的私人信息。
 
 ## 定位与核心体验底线
@@ -19,7 +19,7 @@ origin: original
 
 - **仓库路径**：<仓库路径>
 - **对外名片**：<`<project-repo>/PROJECT.yaml`>
-- **跨 Bot 分工**：<横向 Bot 管辖域与交接入口（如 `agent-card.yaml`、信封总线）；只记分工边界，不抄写其他 Bot 管辖域的动态状态>
+- **跨 Bot 分工**：<横向 Bot 管辖域与交接入口；若宿主自带代理消息（mail/handoff）通道则以宿主适配层优先，无原生通道时再走 `agent-card.yaml` 与信封总线；只记分工边界，不抄写其他 Bot 管辖域的动态状态>
 - **现行文档**：<`AGENTS.md`、`PROJECT.yaml`、`docs/TERMINOLOGY.md`、`docs/BOT_ONBOARDING.md` 等>
 - **验证入口**：<`<project-repo>/scripts/check_repo.py --with-doctor` 与所选栈单测/构建命令>
 

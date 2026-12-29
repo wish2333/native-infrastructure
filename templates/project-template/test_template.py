@@ -160,6 +160,10 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         if (root / str(rel)).exists():
             issues.append(f"[{case}] unexpected file present: {rel}")
 
+    for common_rel in (".scratch/ITEM.TEMPLATE.md", ".scratch/BRIEF.TEMPLATE.md", ".scratch/SPEC.TEMPLATE.md"):
+        if not (root / common_rel).is_file():
+            issues.append(f"[{case}] expected scratch template missing: {common_rel}")
+
     project_yaml = (root / "PROJECT.yaml").read_text(encoding="utf-8")
     for block in ("repository:", "deployment:"):
         if block not in project_yaml:
@@ -191,7 +195,7 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
 
     item_cli = root / "scripts" / "item.py"
     steps = [
-        (["new", "sample-task", "--title", "测试条目", "--with-brief", "--json"], 0),
+        (["new", "sample-task", "--title", "测试条目", "--with-brief", "--with-spec", "--json"], 0),
         (["list", "--ready", "--json"], 0),
         (["update", "1", "--status", "pending-approval", "--json"], 0),
         (["comment", "sample-task", "完成初版验证", "--json"], 0),
@@ -208,6 +212,30 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         r = subprocess.run([sys.executable, str(item_cli), *cli_args], cwd=root, capture_output=True, text=True)
         if r.returncode != expect_rc:
             issues.append(f"[{case}] item.py {' '.join(cli_args)} rc={r.returncode}: {r.stdout} {r.stderr}")
+        if cli_args[0] == "new" and "--with-spec" in cli_args and r.returncode == 0:
+            if not (root / ".scratch" / "sample-task" / "spec.md").is_file():
+                issues.append(f"[{case}] item.py new --with-spec did not create spec.md")
+
+    # Verify subtask parsing supports both new Subtasks heading and legacy Tickets heading.
+    legacy_dir = root / ".scratch" / "legacy-subtasks"
+    legacy_dir.mkdir(parents=True, exist_ok=True)
+    (legacy_dir / "ITEM.md").write_text(
+        "# #099 Legacy Heading\n\n- **ID**: `#099`\n- **Status**: `open`\n\n## 3. 子任务拆解（Tickets）\n\n- [x] `01` — done\n- [ ] `02` — todo\n",
+        encoding="utf-8",
+    )
+    legacy_show = subprocess.run(
+        [sys.executable, str(item_cli), "show", "legacy-subtasks", "--json"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if legacy_show.returncode != 0:
+        issues.append(f"[{case}] item.py show legacy-subtasks failed: {legacy_show.stdout} {legacy_show.stderr}")
+    else:
+        legacy_data = json.loads(legacy_show.stdout).get("data", {})
+        if legacy_data.get("tasks_done") != 1 or legacy_data.get("tasks_total") != 2:
+            issues.append(f"[{case}] legacy Tickets subtask parsing mismatch: {legacy_data}")
+    shutil.rmtree(legacy_dir)
 
     snap = subprocess.run(
         [sys.executable, str(item_cli), "snapshot", "--json"],

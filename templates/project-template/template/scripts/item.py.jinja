@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""Zero-dependency local Item / Ticket manager for {{ project_name }}.
+"""Zero-dependency local Workpack / Draft ledger (`scripts/item.py`) for {{ project_name }}.
 
-Manages `.scratch/<slug>/ITEM.md` directly as the single source of truth (no
-duplicate index database), modeled after Orca Item workflows (numbered items,
-lifecycle states, dependency blocking, centralized approval inbox, Owner Bot
-intake triage, and guardrailed archiving).
+Manages `.scratch/<slug>/ITEM.md` directly as the single source of truth for
+in-repo local workpacks (no duplicate index database). Tracks numbered local
+workpacks, local delivery lifecycle states, dependency blocking, centralized
+approval queue, Owner Bot intake triage, and guardrailed archiving. Host items
+(e.g. Orca Items) live in the orchestrator layer and may be referenced manually
+via `Host Item Ref` (`--host-ref`).
 
 Subcommands:
-  new        Create a new `.scratch/<slug>/ITEM.md` (and optional `BRIEF.md`).
-  list       List active items with filtering (--status, --type, --ready).
-  show       Display one item by ID (#1 / 1) or slug.
-  update     Update item metadata fields cleanly in place.
+  new        Create a new `.scratch/<slug>/ITEM.md` (optional `BRIEF.md` / `spec.md`).
+  list       List active local workpacks with filtering (--status, --type, --ready).
+  show       Display one workpack by ID (#1 / 1) or slug.
+  update     Update workpack metadata fields cleanly in place.
   comment    Append a dated progress/decision entry under Comments.
-  approvals  Show all items awaiting approval or with unchecked approval gates.
+  approvals  Show all workpacks awaiting approval or with unchecked approval gates.
   intake     Read-only Owner Bot acceptance queue (pending acceptance / unclaimed / linked).
-  archive    Mark an item archived (requires --record or --no-record --reason) and move to `_archive/`.
+  archive    Mark a workpack archived (requires --record or --no-record --reason) and move to `_archive/`.
   doctor     Audit `.scratch/` for broken links, missing ITEM.md, or stale states.
   snapshot   Read-only live project snapshot (git/items/latest record/PROJECT.yaml).
 
@@ -65,6 +67,7 @@ SCRATCH_DIR = SCRATCH_ROOT / ".scratch"
 ARCHIVE_DIR = SCRATCH_DIR / "_archive"
 ITEM_TEMPLATE = SCRATCH_DIR / "ITEM.TEMPLATE.md"
 BRIEF_TEMPLATE = SCRATCH_DIR / "BRIEF.TEMPLATE.md"
+SPEC_TEMPLATE = SCRATCH_DIR / "SPEC.TEMPLATE.md"
 
 VALID_STATUSES = (
     "open",
@@ -114,7 +117,7 @@ def parse_item(path: Path) -> dict[str, Any]:
         if cb:
             checked = cb.group(1).lower() == "x"
             body = cb.group(2).strip()
-            if "子任务" in section or "Tickets" in section:
+            if "子任务" in section or "Subtasks" in section or "Tickets" in section:
                 tasks_total += 1
                 if checked:
                     tasks_done += 1
@@ -146,6 +149,7 @@ def parse_item(path: Path) -> dict[str, Any]:
         "tasks_total": tasks_total,
         "pending_approvals": pending_approvals,
         "has_brief": (path.parent / "BRIEF.md").is_file(),
+        "has_spec": (path.parent / "spec.md").is_file(),
         "path": str(path.relative_to(SCRATCH_ROOT)),
     }
 
@@ -300,14 +304,27 @@ def cmd_new(args: argparse.Namespace) -> int:
         brief_path.write_text(brief_text, encoding="utf-8")
         brief_rel = str(brief_path.relative_to(SCRATCH_ROOT))
 
+    spec_rel: str | None = None
+    if args.with_spec:
+        spec_path = target_dir / "spec.md"
+        if SPEC_TEMPLATE.is_file():
+            spec_text = SPEC_TEMPLATE.read_text(encoding="utf-8").replace("<slug>", slug)
+        else:
+            spec_text = f"# 规格文档（spec）— {slug}\n"
+        spec_path.write_text(spec_text, encoding="utf-8")
+        spec_rel = str(spec_path.relative_to(SCRATCH_ROOT))
+
     parsed = parse_item(item_path)
     parsed["brief_path"] = brief_rel
+    parsed["spec_path"] = spec_rel
     if args.json:
         emit("new", True, data=parsed, as_json=True)
     else:
         print(f"Created {parsed['id_label']} ({slug}) -> {parsed['path']}")
         if brief_rel:
             print(f"Created brief -> {brief_rel}")
+        if spec_rel:
+            print(f"Created spec -> {spec_rel}")
     return 0
 
 
@@ -744,19 +761,20 @@ def cmd_snapshot(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Manage .scratch/<slug>/ITEM.md tickets (Orca-aligned, zero-dependency).")
+    parser = argparse.ArgumentParser(description="Manage .scratch/<slug>/ITEM.md local workpacks (zero-dependency).")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_new = sub.add_parser("new", help="Create a new item in .scratch/<slug>/ITEM.md.")
+    p_new = sub.add_parser("new", help="Create a new local workpack in .scratch/<slug>/ITEM.md.")
     p_new.add_argument("slug", help="Lowercase slug (e.g. export-audio-fix).")
-    p_new.add_argument("--title", default="", help="Human-readable item title.")
+    p_new.add_argument("--title", default="", help="Human-readable workpack title.")
     p_new.add_argument("--type", choices=VALID_TYPES, default="feature")
     p_new.add_argument("--status", choices=VALID_STATUSES, default="open")
     p_new.add_argument("--owner", default="owner / lead")
-    p_new.add_argument("--host-ref", default="local-only", help="Linked host item ref (e.g. 'Item #12').")
+    p_new.add_argument("--host-ref", default="local-only", help="Optional manual host item reference (e.g. 'Item #12').")
     p_new.add_argument("--branch", default="main")
     p_new.add_argument("--blocked-by", default="none")
     p_new.add_argument("--with-brief", action="store_true", help="Also scaffold BRIEF.md from BRIEF.TEMPLATE.md.")
+    p_new.add_argument("--with-spec", action="store_true", help="Also scaffold spec.md from SPEC.TEMPLATE.md.")
     p_new.add_argument("--json", action="store_true")
     p_new.set_defaults(func=cmd_new)
 

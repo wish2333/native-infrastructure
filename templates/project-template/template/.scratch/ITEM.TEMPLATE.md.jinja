@@ -1,11 +1,11 @@
-# Item / Ticket — <slug>
+# 本地工作包（Workpack）— <slug>
 
-> 用途：本地 `.scratch/<slug>/ITEM.md` 模板，与编排宿主（如 Orca）的 `Item` 概念 1:1 对齐（`ticket = item`）。仅在开发推进期存放于 `.scratch/`（`.gitignore` 忽略，不入 Git）；验收定稿后仅将提炼结果写入版本记录目录。
+> 用途：项目仓本地 `.scratch/<slug>/ITEM.md` 账本模板（物理文件名保持 `ITEM.md`）。用于记录推进期目标、子任务、待审批点与本地交货状态，与编排宿主事项（Item）分层管理，可经 `Host Item Ref` 手动记录宿主事项编号（默认 `local-only`）。仅存放于 `.scratch/`（`.gitignore` 忽略，不入 Git）；验收定稿后仅将提炼结果写入版本冷存档目录。
 
 - **ID**: `#001`
 - **Status**: `open` <!-- open | in-progress | blocked | pending-approval | resolved | archived -->
 - **Type**: `feature` <!-- feature | bugfix | research | prototype | chore -->
-- **Host Item Ref**: `local-only` <!-- 如关联 Orca Item，填 Item #<n> -->
+- **Host Item Ref**: `local-only` <!-- 可选：手动记录关联的宿主事项编号，如 Item #12 -->
 - **Owner / Lead**: `<owner-slug>` / `<lead-session>`
 - **Branch / Worktree**: `<branch-or-worktree>`
 - **Blocked by**: `none`
@@ -22,7 +22,7 @@
 |---|---|---|
 | | | |
 
-## 3. 子任务拆解（Tickets）
+## 3. 子任务清单（Subtasks）
 
 - [ ] `01` — `<子任务描述>`（复杂子项可拆至 `issues/01-<slug>.md`）
 - [ ] `02` — `<子任务描述>`
