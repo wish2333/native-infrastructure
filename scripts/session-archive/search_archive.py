@@ -24,6 +24,12 @@ REPO_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import registry as reg  # noqa: E402
 
+COLD_DIRS = {"archive-pc-to20261220", "analysis-pc-to20261220"}
+
+
+def _is_excluded(md: Path) -> bool:
+    return md.name == "README.md" or any(part in COLD_DIRS for part in md.parts)
+
 
 def _default_archive(config_arg: str | None) -> Path:
     cfg_path = reg.find_machine_config(config_arg)
@@ -53,8 +59,31 @@ def main() -> int:
 
     rg = shutil.which("rg")
     if rg:
-        proc = subprocess.run([rg, "-i", "-l", "--glob", "*.md", "--", args.pattern, str(target)])
-        return proc.returncode if proc.returncode in (0, 1) else proc.returncode
+        cmd = [
+            rg,
+            "-i",
+            "-l",
+            "--glob",
+            "*.md",
+            "--glob",
+            "!README.md",
+            "--glob",
+            "!**/archive-pc-to20261220/**",
+            "--glob",
+            "!**/analysis-pc-to20261220/**",
+            "--",
+            args.pattern,
+            str(target),
+        ]
+        proc = subprocess.run(cmd, text=True, capture_output=True)
+        if proc.returncode not in (0, 1):
+            if proc.stderr:
+                print(proc.stderr, end="", file=sys.stderr)
+            return proc.returncode
+        for line in proc.stdout.splitlines():
+            if not _is_excluded(Path(line)):
+                print(line)
+        return proc.returncode
 
     try:
         regex = re.compile(args.pattern, re.IGNORECASE)
@@ -63,6 +92,8 @@ def main() -> int:
         return 2
 
     for md in sorted(target.rglob("*.md")):
+        if _is_excluded(md):
+            continue
         try:
             text = md.read_text(encoding="utf-8", errors="replace")
         except OSError:

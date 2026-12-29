@@ -24,7 +24,10 @@ extra_export.py 导出，均随本脚本一起运行。
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -35,6 +38,96 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 import registry as reg  # noqa: E402
 
 DEFAULT_SOURCES = ["dsh", "claude-code", "codex", "grok", "antigravity"]
+AUTO_EXPORT_SOURCES = {
+    "dsh",
+    "claude_code",
+    "codex",
+    "grok",
+    "antigravity",
+    "hermes",
+    "orca",
+    "cherry_studio",
+}
+SKIP_TOP_DIRS = {"archive-pc-to20261220", "analysis-pc-to20261220"}
+NAME_DATE_RE = re.compile(r"^\d{8}_")
+
+
+def _latest_cycle_watermark(state_dir: Path) -> float:
+    ledger = state_dir / "cycles.json"
+    if not ledger.is_file():
+        return 0.0
+    try:
+        data = json.loads(ledger.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return 0.0
+
+    def latest_timestamp(kind: str) -> float:
+        values: list[float] = []
+        for entry in data.get("cycles", []):
+            if entry.get("kind") != kind:
+                continue
+            for field in ("closed_at", "captured_at"):
+                raw = entry.get(field, "")
+                if not raw:
+                    continue
+                try:
+                    values.append(dt.datetime.fromisoformat(raw).timestamp())
+                    break
+                except ValueError:
+                    continue
+        return max(values) if values else 0.0
+
+    return latest_timestamp("periodic") or latest_timestamp("initial")
+
+
+def _frontmatter_date(text: str) -> str:
+    if not text.startswith("---\n"):
+        return ""
+    end = text.find("\n---", 4)
+    if end == -1:
+        return ""
+    for line in text[4:end].splitlines():
+        if line.startswith("date:"):
+            return line.split(":", 1)[1].strip().strip("\"'")
+    return ""
+
+
+def _report_unmanaged_changes(archive_dir: Path, state_dir: Path) -> list[str]:
+    """只读列出受管源之外的手工新增与未标准化文件，不写盘。"""
+    if not archive_dir.is_dir():
+        return []
+    watermark = _latest_cycle_watermark(state_dir)
+    hits: set[str] = set()
+    for sub in sorted(archive_dir.iterdir()):
+        if not sub.is_dir() or sub.name in SKIP_TOP_DIRS or sub.name.startswith("."):
+            continue
+        managed = sub.name in AUTO_EXPORT_SOURCES
+        for path in sorted(sub.rglob("*")):
+            if not path.is_file() or path.name.startswith(".") or path.name == "README.md":
+                continue
+            suffix = path.suffix.lower()
+            if suffix not in {".md", ".zip"}:
+                continue
+            rel = path.relative_to(archive_dir).as_posix()
+            if not managed and watermark and path.stat().st_mtime > watermark:
+                hits.add(rel)
+                continue
+            if suffix == ".zip":
+                hits.add(rel)
+                continue
+            try:
+                with path.open("r", encoding="utf-8", errors="replace") as fh:
+                    head = fh.read(1500)
+            except OSError:
+                continue
+            if not _frontmatter_date(head) and not NAME_DATE_RE.match(path.name):
+                hits.add(rel)
+    ordered = sorted(hits)
+    if ordered:
+        print(f"Notice: {len(ordered)} manual/unnormalized file(s) detected since last cycle:")
+        for rel in ordered:
+            print(f"  - {rel}")
+    return ordered
 
 
 def _load_defaults(config_arg: str | None) -> tuple[Path, Path, Path]:
@@ -138,8 +231,12 @@ def main() -> int:
         *extra_flags,
     ]
     extra_rc = subprocess.run(extra_cmd).returncode
-    if extra_rc != 0 or not args.snapshot_bots:
+    if extra_rc != 0:
+        _report_unmanaged_changes(archive_dir, state_dir)
         return extra_rc
+    if not args.snapshot_bots:
+        _report_unmanaged_changes(archive_dir, state_dir)
+        return 0
 
     snap_cmd = [
         sys.executable,
@@ -153,7 +250,9 @@ def main() -> int:
         snap_cmd.append("--full")
     if args.dry_run:
         snap_cmd.append("--dry-run")
-    return subprocess.run(snap_cmd).returncode
+    rc = subprocess.run(snap_cmd).returncode
+    _report_unmanaged_changes(archive_dir, state_dir)
+    return rc
 
 
 if __name__ == "__main__":

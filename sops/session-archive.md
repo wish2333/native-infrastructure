@@ -9,7 +9,7 @@ origin: adapted
 ## 适用场景
 
 - 某个历史决策、指令、报错或措辞来自过去的 AI 会话，但忘了是哪个工具产生的。
-- 周期性复盘跨工具工作流，向 [`sops/rule-promotion.md`](rule-promotion.md) 输送经实证的规则候选。
+- 周期性复盘跨工具工作流，按 [`sops/rule-promotion.md`](rule-promotion.md) 沉淀经实证的规则候选。
 
 ## 隐私边界
 
@@ -29,19 +29,21 @@ origin: adapted
    - 不使用上游 `--source all`，避免任一默认存储缺失时中止。
    - 重复执行即为增量模式：未变更会话自动跳过；Orca Bot Home 主会话按本地日期与 `/clear` 上下文段切成只追加分块（旧块只读不重写），普通线程就地更新。
    - 产出格式：`$SESSION_ARCHIVE_DIR/<source>/<YYYYMMDD>_<title>.md`，顶部带 YAML frontmatter，正文为 `## User` / `## Assistant`。
+   - 末尾会只读输出 `Notice: <N> manual/unnormalized file(s) detected since last cycle:`，提示受管源之外的手工新增或未标准化文件；按周期闭环第 2 步清理后复跑应归零。
 2. Cherry Studio（**按需手动源，周期归档默认跳过**；只读快照副本，不碰活库）：
    ```bash
    python3 scripts/session-archive/cherry_studio_export.py
    ```
-3. 正式周期归档收尾（**必做**）：在 `<state_dir>/cycles.json` 登记具名周期快照（区分 `periodic`、`initial`、`backfill`、`maintenance`），并同步更新 `<ai_home>/.local/session-archive/index.md`：
+3. 手动补充源标准化（如桌面端导出的 `.md` / 含图 `.zip`）：经 `cycle_audit.py normalize-manual` 补齐最小 frontmatter 并统一落盘 `$SESSION_ARCHIVE_DIR/manual-chats/<batch>/`；原始未标准化 `.md`/`.zip` 用 `--move-raw-to` 移至 `<ai_home>/.local/session-archive/raw-manual/<batch>`，不在 `archive/` 下双存。输入可为目录或单个文件；无 `## Turn N` 标记的方案/复盘文档按 `doc_kind: note` 写入最小 frontmatter：
+   ```bash
+   python3 scripts/session-archive/cycle_audit.py normalize-manual <raw_dir_or_file> \
+     --date <YYYY-MM-DD> --batch-name <batch> \
+     --move-raw-to <ai_home>/.local/session-archive/raw-manual/<batch>
+   ```
+4. 正式周期归档收尾（**必做，放在手动源标准化之后**）：在 `<state_dir>/cycles.json` 登记具名周期快照（同时记录 `captured_at` 与 `closed_at`，区分 `periodic`、`initial`、`backfill`、`maintenance`），并同步更新 `<ai_home>/.local/session-archive/index.md`：
    ```bash
    python3 scripts/session-archive/cycle_audit.py record-cycle <YYYY-MM-DD> \
      --kind periodic --period-start <YYYY-MM-DD> --period-end <YYYY-MM-DD> --snapshot-counts
-   ```
-4. 手动补充源标准化（如桌面端导出的 `.md` / 含图 `.zip`）：经 `cycle_audit.py normalize-manual` 补齐最小 frontmatter 并统一落盘 `$SESSION_ARCHIVE_DIR/manual-chats/<batch>/`，以便 `search_archive.py` 检索：
-   ```bash
-   python3 scripts/session-archive/cycle_audit.py normalize-manual <raw_dir> \
-     --date <YYYY-MM-DD> --batch-name <batch>
    ```
 
 ## 检索
@@ -56,19 +58,32 @@ origin: adapted
 
 - 归档只保留 user/assistant 正文，过滤工具调用、工具返回、推理与系统提示；只在工具输出里出现过的报错查不到，无正文 prose 的空会话会被跳过。
 - Orca 源只覆盖本机 Bot 会话，锚定 `session_id`（`--full` 不重写既有主会话分块）；Bot 快照只存配置与记忆白名单目录，不含对话正文与 `reports/`。
-- 桌面端本地加密或不落明文的会话无法自动导出，手动导出后统一归入 `$SESSION_ARCHIVE_DIR/manual-chats/`，避免分散建立独立顶级目录。
-- 批量统计或分析前必须剔除跨源镜像（如 Orca 与底层执行器双源重复）、新源首次接入的跨周期历史回溯、自动化噪声存根（如定时日报、`observer-sessions`、`codex-auto-review`）以及上下文压缩摘要。
+- 桌面端本地加密或不落明文的会话无法自动导出，手动导出后经 `normalize-manual` 统一归入 `$SESSION_ARCHIVE_DIR/manual-chats/<batch>/`；原始未标准化文件用 `--move-raw-to` 移至 `<ai_home>/.local/session-archive/raw-manual/`，不在 `archive/` 下双存。
+- `cycle_audit.py audit` 只按窗口与命名/日期把未标准化文件单列 `unnormalized`、回溯或旧线程续聊单列 `backfill`、已知自动化噪声存根（如 `hermes` 的 `info_daily`/`Subagent_`）单列 `noise`；批量统计或分析前仍须人工复核剔除跨源镜像（如 Orca 与底层执行器双源重复）、`observer-sessions`/`codex-auto-review` 等其他噪声与上下文压缩摘要。
 - 客户端升级或上游更新后，先跑 `--dry-run` 核对各源统计变化；编写解析脚本前先抽样核对实际标题与换行格式。
 
 ## 周期分析与规则晋升闭环
 
-每轮正式周期归档后按以下顺序收口：
+每轮正式周期归档后按以下顺序收口（`record-cycle` 必须放在最后，确保 `cycles.json` 的收尾水位与快照覆盖全部自动与手动文件）：
 
-1. **周期归档与登记**：运行 `refresh_archive.py --snapshot-bots`（`cherry_studio` 默认跳过），用 `cycle_audit.py record-cycle --kind periodic` 写入 `state/cycles.json`，并更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。
-2. **手动源入库**：若有手动导出，运行 `cycle_audit.py normalize-manual` 标准化入 `archive/manual-chats/`，核查分叉共享前缀与 `_No content_` 空回复。
-3. **去重分类**：运行 `python3 scripts/session-archive/cycle_audit.py audit --since <起> --until <止>`，剔除跨源镜像、跨周期回溯与自动化噪声存根。
-4. **双视角报告**：在 `.local/session-archive/analysis/` 产出流程与项目管理、判断与个人发展两份周期分析报告（初始 `status: draft`）。
-5. **规则晋升**：将经跨周期实证的候选边界按 [`sops/rule-promotion.md`](rule-promotion.md) 送审晋升。
+1. **自动刷新**：运行 `refresh_archive.py --snapshot-bots`（`cherry_studio` 默认跳过），核对末尾输出的非受管/手工变动提示，确认没有漏登的手工落盘文件。
+2. **手动源标准化入库**：若有手动导出，运行 `cycle_audit.py normalize-manual` 写入 `archive/manual-chats/<batch>/`，并用 `--move-raw-to <ai_home>/.local/session-archive/raw-manual/<batch>` 将原始 `.md`/`.zip` 移出 `archive/`（不留在 `archive/` 下双存），核查分叉共享前缀与 `_No content_` 空回复。
+3. **窗口盘点**：运行
+   ```bash
+   python3 scripts/session-archive/cycle_audit.py audit --since-last-cycle --since <起> --until <止>
+   ```
+   确认 `unnormalized == 0`（无日期/无 frontmatter 文件与 `archive/` 下原始投放目录必须归零）；跨源镜像（如 Orca 与底层执行器双源重复）由人工按 `session_id`/日期复核高体量会话，`audit` 不自动剔除跨源镜像。`backfill` 桶单列水位之后修改的旧日期文件（可能是历史回溯或旧线程续聊），人工核验归属。
+4. **周期收尾落账**：最后执行
+   ```bash
+   python3 scripts/session-archive/cycle_audit.py record-cycle <id> \
+     --kind periodic --period-start <起> --period-end <止> --snapshot-counts
+   ```
+   并同步更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。若本周期尚未闭环则暂不落账，待人工触发闭环后再登记。
+5. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），并遵守 3 条硬约束：
+   1. **分析与改规则物理隔断**：周期分析报告禁止附带修改模板/SOP/Bot 规则的 P0/P1/P2 执行单；确需修改持久规则的条款必须按 [`sops/rule-promotion.md`](rule-promotion.md) 写入独立私有候选单，由另一次独立会话审批，禁止在分析会话内顺手改模板。
+   2. **强制「减法清单」与「不改观察名单」**：每份周期分析必须单列「① 减法清单（本周期引发阻力、过时或重复、应删减的既有规则/模板/记忆）」与「② 不改观察名单（单次偶发翻车或模型代际补丁，本周期显式不入模板/SOP）」。
+   3. **实盘反核验**：涉及文件数、门禁结果、Bot 状态或规则条文的每条事实结论，必须基于当轮只读命令输出或精确 `路径:行号`，不得仅凭会话二手摘要落笔。
+6. **规则晋升**：将经跨周期实证的候选边界按 [`sops/rule-promotion.md`](rule-promotion.md) 送审晋升（独立于分析会话）。
 
 ## 验收
 
