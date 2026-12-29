@@ -61,7 +61,13 @@ origin: original
 3. **第 3 关 — 风险分级校偏与独立盲审**：
    - 低风险杂项（小重构、文档/脚本）：Owner Bot 对照目标与实际 `git diff` 抽检放行。
    - 高风险 / 视觉 / UI / 对外内容改动：不采信本地自评，派 `盲审·<对象>`（**默认走第 1 档轻量执行**，只读取证并对照底线契约反证；涉及多点交叉核验或稍有难度时可在当前执行器内用第 2 档中档 sub-agent 辅助；涉及 UI 或文本展示时，验收样本必须覆盖**超长文本、极端窗口尺寸与真实业务数据**，避免短标题宽屏绿图掩盖溢出缺陷；长程或带工具会话须在中途里程碑回防规范并核查已修复项是否回归；仅在出现系统性偏差或反复返工时，才升级第 3 档重模型 `监工·<专项>` 旁路查根因），最后由 Owner Bot 以核心目标校偏并汇入集中审批队列。
-4. **第 4 关 — 签收、沉淀与清场**：前三关通过并经必要审批后，由 Owner Bot 把关写盘互斥，派 `轻量执行·<事项>`（带隔离工作树或受控写盘边界）执行：① 影响对外功能/版本/架构的沉淀冷存档（`--record`）或事故复盘（`postmortem/`），纯杂项显式传 `--no-record --reason`；② 执行 `item.py archive` 迁入 `.scratch/_archive/`；③ 若项目现行客观状态改变，按自包含与**同主题就地替换**准则更新本 Bot `MEMORY.md`（≤ 3 KB）与 `memory/<project-slug>-overview.md`。
+4. **第 4 关 — 签收、沉淀与清场**：前三关通过并经必要审批后，由 Owner Bot 把关写盘互斥，派 `轻量执行·<事项>`（带隔离工作树或受控写盘边界）执行：
+   ① 影响对外功能/版本/架构的沉淀冷存档（`--record`）或事故复盘（`postmortem/`），纯杂项显式传 `--no-record --reason`，随后执行 `item.py archive` 迁入 `.scratch/_archive/`，并运行 `item.py doctor`（或 `check_repo.py --with-doctor`）确认无孤儿目录或悬空依赖；
+   ② 用宿主命令就地替换本 Bot `MEMORY.md` 中的旧里程碑行（如 Orca 下先 `orca bot memory forget --fact '<原文>'` 再写入新事实，维持 ≤ 3 KB）；
+   ③ 仅当慢变事实变更时更新 `PROJECT.yaml` 或慢变定位卡（`memory/<project-slug>-overview.md`，≤ 50 行 / 2.5 KB），不再手工刷新动态快照（动态现状一律经 `item.py snapshot` 现场探测）；
+   ④ 列出已合入可清理的退役 worktree/分支呈报人类，不得擅自清理非主分支或执行 `git worktree prune`。
+
+**模板/规范同步红线**：向项目仓同步模板或治理脚本升级时，同样须经受控执行层在隔离 worktree 提交合入，不得在项目 `main` 工作树遗留未提交脏改动。
 
 ## 七、项目级技能与 MCP 的 Worktree 装配原则
 

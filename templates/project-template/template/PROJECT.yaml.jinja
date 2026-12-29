@@ -31,6 +31,15 @@ public_assets:
   latest_record: "docs/records/"
   approved_media: "docs/screenshots/"
 
+# 仓库与部署慢变元数据（仅在归属、可见性或上线状态变更时更新）
+repository:
+  remote: ""          # 如 https://github.com/<owner>/<repo>.git
+  visibility: ""      # public | private | local-only
+deployment:
+  url: ""             # 正式线上地址（未上线留空）
+  provider: ""        # netlify | vercel | github-pages | none
+  status: "local"     # local | staging | live | archived
+
 # 公开边界（对外宣传与跨 Bot 交接必须遵守）
 public_boundary:
   allowed_claims:

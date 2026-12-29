@@ -114,7 +114,7 @@ def check_root_unallowlisted_files() -> list[str]:
     gi = ROOT / ".gitignore"
     if not gi.is_file():
         return []
-    allowed_root_files = {".DS_Store"}
+    allowed_root_files = {".DS_Store", ".git"}
     for raw in gi.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if line.startswith("!") and not line.endswith("/"):

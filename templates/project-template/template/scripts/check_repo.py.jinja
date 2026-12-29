@@ -5,11 +5,13 @@ Checks:
 1. AGENTS.md size and line budget (<= 4096 bytes and <= 120 lines).
 2. Universal public boundary (no local home paths or common secret shapes).
 3. Relative markdown links resolve inside the repository root.
+4. Optional `.scratch/` doctor check via `scripts/item.py doctor --json` (--with-doctor).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -72,6 +74,39 @@ def check_agents_budget() -> list[str]:
     return issues
 
 
+def check_item_doctor() -> list[str]:
+    """Read-only `.scratch/` doctor integration; no-op when item.py is absent."""
+    item_script = ROOT / "scripts" / "item.py"
+    if not item_script.is_file():
+        return []
+    res = subprocess.run(
+        [sys.executable, str(item_script), "doctor", "--json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    payload: object = None
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        payload = None
+
+    issues: list[str] = []
+    doctor_data: object = None
+    if isinstance(payload, dict):
+        doctor_data = payload.get("data")
+        if isinstance(doctor_data, dict) and isinstance(doctor_data.get("issues"), list):
+            issues.extend(f"item doctor: {msg}" for msg in doctor_data["issues"])
+
+    ok = isinstance(payload, dict) and payload.get("ok") is True
+    if res.returncode != 0 or not ok:
+        if not issues:
+            detail = (res.stdout or res.stderr).strip()
+            suffix = f": {detail}" if detail else ""
+            issues.append(f"item.py doctor failed (rc={res.returncode}){suffix}")
+    return issues
+
+
 def check_files(rel_files: list[str]) -> list[str]:
     issues: list[str] = []
     root_resolved = ROOT.resolve()
@@ -110,11 +145,18 @@ def check_files(rel_files: list[str]) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run repository hygiene and boundary gates.")
     parser.add_argument("--staged", action="store_true", help="Scan staged files only.")
+    parser.add_argument(
+        "--with-doctor",
+        action="store_true",
+        help="Also run read-only `scripts/item.py doctor --json` and merge .scratch/ issues.",
+    )
     args = parser.parse_args()
 
     issues = check_agents_budget()
     rel_files = list_files(args.staged)
     issues.extend(check_files(rel_files))
+    if args.with_doctor:
+        issues.extend(check_item_doctor())
 
     if issues:
         print(f"FAIL: {len(issues)} issue(s) found:")

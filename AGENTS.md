@@ -26,5 +26,6 @@ origin: original
 | 将重复会话证据沉淀为持久规则 | `sops/rule-promotion.md` |
 | 上下文瘦身与规则代码化 | `sops/context-roi-audit.md` |
 | 新建 Bot Home / 项目仓 | `templates/owner-bot-template/README.md`、`templates/project-template/README.md` |
+| 审计 Orca Bot Home 卫生 | `python3 scripts/audit_orca_bots.py` |
 | 评估外部工具/实践是否引入 | `experiments/TEMPLATE.md` |
 | 查技能来源与防漂移规则 | `skills/README.md`、`skills/external/CATALOG.md` |

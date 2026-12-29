@@ -3,14 +3,17 @@
 
 Renders 5 representative stack combinations into a temporary directory, then:
 1. Verifies expected stack files exist (and unselected stack files do NOT exist).
-2. Runs each rendered project's `scripts/check_repo.py` gate.
-3. Tests each rendered `.githooks/commit-msg` against both a valid and an invalid commit message.
+2. Verifies `PROJECT.yaml` slow-change blocks and `item.py snapshot --json` output.
+3. Runs each rendered project's `scripts/check_repo.py --with-doctor` gate (including orphan detection).
+4. Tests each rendered `.githooks/commit-msg` against both a valid and an invalid commit message.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -157,6 +160,11 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         if (root / str(rel)).exists():
             issues.append(f"[{case}] unexpected file present: {rel}")
 
+    project_yaml = (root / "PROJECT.yaml").read_text(encoding="utf-8")
+    for block in ("repository:", "deployment:"):
+        if block not in project_yaml:
+            issues.append(f"[{case}] PROJECT.yaml missing slow-change block: {block}")
+
     res = subprocess.run(
         [sys.executable, "scripts/check_repo.py"],
         cwd=root,
@@ -201,6 +209,84 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         if r.returncode != expect_rc:
             issues.append(f"[{case}] item.py {' '.join(cli_args)} rc={r.returncode}: {r.stdout} {r.stderr}")
 
+    snap = subprocess.run(
+        [sys.executable, str(item_cli), "snapshot", "--json"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if snap.returncode != 0:
+        issues.append(f"[{case}] item.py snapshot --json rc={snap.returncode}: {snap.stdout} {snap.stderr}")
+    else:
+        try:
+            payload = json.loads(snap.stdout)
+        except json.JSONDecodeError as exc:
+            issues.append(f"[{case}] item.py snapshot --json invalid JSON: {exc}")
+        else:
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not (isinstance(payload, dict) and payload.get("ok") is True):
+                issues.append(f"[{case}] item.py snapshot --json ok != true: {snap.stdout}")
+            if not isinstance(data, dict):
+                issues.append(f"[{case}] item.py snapshot --json missing data object")
+            else:
+                for key in ("git", "items", "latest_record", "project_yaml_exists"):
+                    if key not in data:
+                        issues.append(f"[{case}] item.py snapshot --json missing key: {key}")
+                if data.get("project_yaml_exists") is not True:
+                    issues.append(f"[{case}] item.py snapshot --json expected project_yaml_exists=true")
+                git_data = data.get("git")
+                if not isinstance(git_data, dict) or "worktrees" not in git_data:
+                    issues.append(f"[{case}] item.py snapshot --json git object incomplete")
+
+    doctor_ok = subprocess.run(
+        [sys.executable, "scripts/check_repo.py", "--with-doctor"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if doctor_ok.returncode != 0:
+        issues.append(
+            f"[{case}] check_repo.py --with-doctor failed before orphan: {doctor_ok.stdout} {doctor_ok.stderr}"
+        )
+
+    orphan = root / ".scratch" / "orphan"
+    orphan.mkdir(parents=True, exist_ok=True)
+    (orphan / "tmp.txt").write_text("orphan\n", encoding="utf-8")
+
+    doctor_fail = subprocess.run(
+        [sys.executable, "scripts/check_repo.py", "--with-doctor"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if doctor_fail.returncode == 0:
+        issues.append(f"[{case}] check_repo.py --with-doctor failed to detect orphan .scratch dir")
+    elif "ITEM.md" not in doctor_fail.stdout:
+        issues.append(f"[{case}] check_repo.py --with-doctor missing doctor issue output: {doctor_fail.stdout}")
+
+    plain_with_orphan = subprocess.run(
+        [sys.executable, "scripts/check_repo.py"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if plain_with_orphan.returncode != 0:
+        issues.append(
+            f"[{case}] check_repo.py without --with-doctor changed behavior: {plain_with_orphan.stdout} {plain_with_orphan.stderr}"
+        )
+
+    shutil.rmtree(orphan)
+    doctor_clean = subprocess.run(
+        [sys.executable, "scripts/check_repo.py", "--with-doctor"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if doctor_clean.returncode != 0:
+        issues.append(
+            f"[{case}] check_repo.py --with-doctor failed after cleanup: {doctor_clean.stdout} {doctor_clean.stderr}"
+        )
+
     return issues
 
 
@@ -223,7 +309,9 @@ def main() -> int:
             print(f"  - {item}")
         return 1
 
-    print(f"PASS: rendered and verified all {len(MATRIX)} stack combinations + check_repo + commit-msg gates.")
+    print(
+        f"PASS: rendered and verified all {len(MATRIX)} stack combinations + snapshot + doctor + check_repo + commit-msg gates."
+    )
     return 0
 
 

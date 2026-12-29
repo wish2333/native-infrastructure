@@ -4,16 +4,17 @@
 
 ## 1. 统一仓库门禁：`check_repo.py`
 
-提交前校验 `AGENTS.md` 体积与行数预算、通用敏感边界与文档相对链接：
+提交前校验 `AGENTS.md` 体积与行数预算、通用敏感边界与文档相对链接；加 `--with-doctor` 时额外只读调用 `item.py doctor --json` 并将 `.scratch/` 问题并入门禁（发版与收尾必跑）：
 
 ```bash
-python3 scripts/check_repo.py           # 扫描全仓可跟踪文件
-python3 scripts/check_repo.py --staged  # 仅扫描已暂存改动（pre-commit 自动调用）
+python3 scripts/check_repo.py                 # 扫描全仓可跟踪文件
+python3 scripts/check_repo.py --staged        # 仅扫描已暂存改动（pre-commit 自动调用）
+python3 scripts/check_repo.py --with-doctor   # 发版 / 签收清场门禁（含 .scratch/ doctor）
 ```
 
 ## 2. 本地 Item / Ticket 管理：`item.py`
 
-直接以 `.scratch/<slug>/ITEM.md` 为单一事实源管理推进期任务（`ticket = item`），无独立数据库，支持与 Orca Item 双向关联。
+直接以 `.scratch/<slug>/ITEM.md` 为单一事实源管理推进期任务（`ticket = item`），无独立数据库，支持与 Orca Item 双向关联。脚本会解析共享主仓根（隔离 worktree 中的只读命令也能看见主仓 `.scratch/`），动态现状一律用只读 `snapshot` 现场探测，不手抄到静态文档。
 
 ### 状态生命周期
 
@@ -54,9 +55,14 @@ python3 scripts/item.py archive 2 --no-record --reason "纯杂项草稿无需冷
 
 # 9. 体检 .scratch/（检查缺 ITEM.md 的孤立目录、非法状态或悬空依赖）
 python3 scripts/item.py doctor
+
+# 10. 只读实时快照（git / items / 最新冷存档 / PROJECT.yaml，动态现状唯一入口）
+python3 scripts/item.py snapshot
+python3 scripts/item.py snapshot --json
 ```
 
 ### Agent 调用契约
 
 - 任意子命令追加 `--json` 均返回统一结构：`{"ok": bool, "command": str, "data": ..., "error": str | null}`。
-- 确定性退出码：`0`（成功）、`1`（未找到或 `doctor` 发现问题）、`2`（参数或格式校验失败）。
+- 确定性退出码：`0`（成功；`snapshot` 恒为 0）、`1`（未找到或 `doctor` 发现问题）、`2`（参数或格式校验失败）。
+- `snapshot --json` 的 `data` 包含 `git`（分支、短 HEAD、脏文件、origin、ahead/behind、worktrees）、`items`（活跃条目与 doctor 状态）、`latest_record` 与 `project_yaml_exists`。

@@ -7,9 +7,11 @@
 ## 常用命令
 
 ```bash
-# 统一仓库门禁（提交前必跑）与本地 Item / Ticket 管理
+# 统一仓库门禁（提交前必跑；发版/收尾加 --with-doctor）与本地 Item / Ticket 管理
 python3 scripts/check_repo.py
+python3 scripts/check_repo.py --with-doctor
 python3 scripts/item.py list
+python3 scripts/item.py snapshot
 python3 scripts/item.py approvals
 {% if use_python %}
 # Python（始终经由 uv run，禁用裸 python）
@@ -52,6 +54,6 @@ bun run build && bun run test
 
 ## 验证合同
 
-1. **机械门禁先过**：任何改动交付前必须通过 `python3 scripts/check_repo.py` 及所选栈的构建与测试。
+1. **机械门禁先过**：任何改动交付前必须通过 `python3 scripts/check_repo.py` 及所选栈的构建与测试；发版、签收清场与零散事项收尾必须跑 `python3 scripts/check_repo.py --with-doctor`。
 2. **独立验收不自判**：高判断力改动或视觉/交互改动须由独立视角对照真实产物与准出契约验收；构建通过不等于完成。
 3. **跨会话/跨层交接落盘**：交接任务书统一写入 `.scratch/<slug>/BRIEF.md`（参考 `.scratch/BRIEF.TEMPLATE.md`），写明目标、准出标准、材料角色与边界，不靠口头转述。

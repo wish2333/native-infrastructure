@@ -16,6 +16,7 @@ Subcommands:
   intake     Read-only Owner Bot acceptance queue (pending acceptance / unclaimed / linked).
   archive    Mark an item archived (requires --record or --no-record --reason) and move to `_archive/`.
   doctor     Audit `.scratch/` for broken links, missing ITEM.md, or stale states.
+  snapshot   Read-only live project snapshot (git/items/latest record/PROJECT.yaml).
 
 All subcommands support `--json` with unified envelope `{ok, command, data, error}`.
 Exit codes: 0 (ok), 1 (runtime / not found), 2 (validation / usage error).
@@ -28,12 +29,39 @@ import datetime as dt
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRATCH_DIR = ROOT / ".scratch"
+
+
+def _run_git(args: list[str]) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    except (OSError, ValueError):
+        return None
+
+
+def _resolve_scratch_root() -> Path:
+    """Resolve the shared main repo root for `.scratch/` (worktree-aware)."""
+    res = _run_git(["rev-parse", "--git-common-dir"])
+    if not res or res.returncode != 0:
+        return ROOT
+    raw = res.stdout.strip()
+    if not raw:
+        return ROOT
+    common = Path(raw).expanduser()
+    if not common.is_absolute():
+        common = (ROOT / common).resolve()
+    if common.name == ".git":
+        return common.parent
+    return ROOT
+
+
+SCRATCH_ROOT = _resolve_scratch_root()
+SCRATCH_DIR = SCRATCH_ROOT / ".scratch"
 ARCHIVE_DIR = SCRATCH_DIR / "_archive"
 ITEM_TEMPLATE = SCRATCH_DIR / "ITEM.TEMPLATE.md"
 BRIEF_TEMPLATE = SCRATCH_DIR / "BRIEF.TEMPLATE.md"
@@ -118,7 +146,7 @@ def parse_item(path: Path) -> dict[str, Any]:
         "tasks_total": tasks_total,
         "pending_approvals": pending_approvals,
         "has_brief": (path.parent / "BRIEF.md").is_file(),
-        "path": str(path.relative_to(ROOT)),
+        "path": str(path.relative_to(SCRATCH_ROOT)),
     }
 
 
@@ -225,7 +253,7 @@ def cmd_new(args: argparse.Namespace) -> int:
     target_dir = SCRATCH_DIR / slug
     item_path = target_dir / "ITEM.md"
     if item_path.exists():
-        emit("new", False, error=f"Item already exists: {item_path.relative_to(ROOT)}", as_json=args.json)
+        emit("new", False, error=f"Item already exists: {item_path.relative_to(SCRATCH_ROOT)}", as_json=args.json)
         return 2
 
     item_id = next_item_id()
@@ -270,7 +298,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         else:
             brief_text = f"# 任务书（BRIEF）— {slug}\n"
         brief_path.write_text(brief_text, encoding="utf-8")
-        brief_rel = str(brief_path.relative_to(ROOT))
+        brief_rel = str(brief_path.relative_to(SCRATCH_ROOT))
 
     parsed = parse_item(item_path)
     parsed["brief_path"] = brief_rel
@@ -319,7 +347,7 @@ def cmd_show(args: argparse.Namespace) -> int:
     if not it:
         emit("show", False, error=f"Item not found: {args.ref}", as_json=args.json)
         return 1
-    body = (ROOT / it["path"]).read_text(encoding="utf-8")
+    body = (SCRATCH_ROOT / it["path"]).read_text(encoding="utf-8")
     if args.json:
         emit("show", True, data={**it, "body": body}, as_json=True)
     else:
@@ -351,7 +379,7 @@ def cmd_update(args: argparse.Namespace) -> int:
         emit("update", False, error="No fields specified to update.", as_json=args.json)
         return 2
 
-    item_path = ROOT / it["path"]
+    item_path = SCRATCH_ROOT / it["path"]
     update_meta_fields(item_path, updates)
     updated = parse_item(item_path)
     if args.json:
@@ -366,7 +394,7 @@ def cmd_comment(args: argparse.Namespace) -> int:
     if not it:
         emit("comment", False, error=f"Active item not found: {args.ref}", as_json=args.json)
         return 1
-    entry = append_comment(ROOT / it["path"], args.message.strip(), args.author)
+    entry = append_comment(SCRATCH_ROOT / it["path"], args.message.strip(), args.author)
     if args.json:
         emit("comment", True, data={"id": it["id_label"], "slug": it["slug"], "entry": entry}, as_json=True)
     else:
@@ -481,7 +509,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
         emit("archive", False, error=f"Active item not found: {args.ref}", as_json=args.json)
         return 1
 
-    src_dir = (ROOT / it["path"]).parent
+    src_dir = (SCRATCH_ROOT / it["path"]).parent
     item_path = src_dir / "ITEM.md"
     update_meta_fields(item_path, {"Status": "archived"})
     note = f"Archived to .scratch/_archive/{it['slug']}/"
@@ -500,7 +528,7 @@ def cmd_archive(args: argparse.Namespace) -> int:
     data = {
         "id": it["id_label"],
         "slug": it["slug"],
-        "archived_to": str(dest_dir.relative_to(ROOT)),
+        "archived_to": str(dest_dir.relative_to(SCRATCH_ROOT)),
         "record": record or None,
         "reason": reason or None,
     }
@@ -511,14 +539,10 @@ def cmd_archive(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
+def _collect_doctor_issues() -> list[str]:
     issues: list[str] = []
     if not SCRATCH_DIR.is_dir():
-        if args.json:
-            emit("doctor", True, data={"issues": []}, as_json=True)
-        else:
-            print("PASS: .scratch/ does not exist yet.")
-        return 0
+        return issues
 
     all_items = scan_items(include_archived=True)
     known_refs = {str(it["id"]) for it in all_items if it["id"]} | {it["slug"] for it in all_items}
@@ -536,7 +560,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             dep_norm = dep.lstrip("0") or "0"
             if dep not in known_refs and dep_norm not in known_refs:
                 issues.append(f"{it['slug']}: unknown Blocked by reference {dep!r}")
+    return issues
 
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    if not SCRATCH_DIR.is_dir():
+        if args.json:
+            emit("doctor", True, data={"issues": []}, as_json=True)
+        else:
+            print("PASS: .scratch/ does not exist yet.")
+        return 0
+
+    issues = _collect_doctor_issues()
     ok = len(issues) == 0
     if args.json:
         emit("doctor", ok, data={"issues": issues}, error=None if ok else f"{len(issues)} issue(s)", as_json=True)
@@ -547,6 +582,165 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         for item in issues:
             print(f"  - {item}")
     return 0 if ok else 1
+
+
+def _git_snapshot() -> dict[str, Any]:
+    default: dict[str, Any] = {
+        "is_git": False,
+        "branch": None,
+        "head_short": None,
+        "head_subject": None,
+        "dirty_count": 0,
+        "dirty_files": [],
+        "remote_origin": None,
+        "ahead_behind": None,
+        "worktrees": [],
+    }
+    inside = _run_git(["rev-parse", "--is-inside-work-tree"])
+    if not inside or inside.returncode != 0 or inside.stdout.strip() != "true":
+        return default
+
+    def _stdout(args: list[str]) -> str | None:
+        res = _run_git(args)
+        if not res or res.returncode != 0:
+            return None
+        value = res.stdout.strip()
+        return value or None
+
+    status = _run_git(["status", "--porcelain"])
+    dirty_files: list[str] = []
+    if status and status.returncode == 0:
+        for line in status.stdout.splitlines():
+            if not line.strip():
+                continue
+            dirty_files.append(line[3:] if len(line) > 3 else line.strip())
+
+    ahead_behind: dict[str, Any] | None = None
+    base: str | None = _stdout(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
+    if not base and _stdout(["rev-parse", "--verify", "refs/remotes/origin/main"]):
+        base = "origin/main"
+    if base:
+        counts = _run_git(["rev-list", "--left-right", "--count", f"{base}...HEAD"])
+        if counts and counts.returncode == 0:
+            parts = counts.stdout.strip().split()
+            if len(parts) == 2 and all(p.isdigit() for p in parts):
+                ahead_behind = {
+                    "base": base,
+                    "ahead": int(parts[1]),
+                    "behind": int(parts[0]),
+                }
+
+    worktrees: list[dict[str, Any]] = []
+    wt_res = _run_git(["worktree", "list", "--porcelain"])
+    if wt_res and wt_res.returncode == 0:
+        current: dict[str, Any] | None = None
+        for raw_line in wt_res.stdout.splitlines():
+            line = raw_line.strip()
+            if not line:
+                if current is not None:
+                    worktrees.append(current)
+                    current = None
+                continue
+            if line.startswith("worktree "):
+                if current is not None:
+                    worktrees.append(current)
+                current = {"path": line[len("worktree "):], "branch": None, "is_main": False}
+            elif line.startswith("branch ") and current is not None:
+                ref = line[len("branch "):]
+                current["branch"] = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+        if current is not None:
+            worktrees.append(current)
+        for index, entry in enumerate(worktrees):
+            entry["is_main"] = index == 0
+
+    return {
+        "is_git": True,
+        "branch": _stdout(["rev-parse", "--abbrev-ref", "HEAD"]),
+        "head_short": _stdout(["rev-parse", "--short", "HEAD"]),
+        "head_subject": _stdout(["log", "-1", "--pretty=%s"]),
+        "dirty_count": len(dirty_files),
+        "dirty_files": dirty_files[:20],
+        "remote_origin": _stdout(["remote", "get-url", "origin"]),
+        "ahead_behind": ahead_behind,
+        "worktrees": worktrees,
+    }
+
+
+def _natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
+    parts = re.split(r"(\d+)", text)
+    return tuple((0, int(p)) if p.isdigit() else (1, p.lower()) for p in parts if p)
+
+
+def _latest_record() -> str | None:
+    candidates: list[Path] = []
+    for rel_dir in ("docs/records", "docs/decisions"):
+        base = ROOT / rel_dir
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file() or path.name in {"TEMPLATE.md", "README.md"}:
+                continue
+            candidates.append(path)
+    if not candidates:
+        return None
+    candidates.sort(key=lambda p: (_natural_key(p.name), p.relative_to(ROOT).as_posix()), reverse=True)
+    return candidates[0].relative_to(ROOT).as_posix()
+
+
+def _collect_snapshot() -> dict[str, Any]:
+    active = scan_items(include_archived=False)
+    doctor_issues = _collect_doctor_issues()
+    return {
+        "git": _git_snapshot(),
+        "items": {
+            "active_count": len(active),
+            "active": [
+                {
+                    "id_label": it["id_label"],
+                    "slug": it["slug"],
+                    "status": it["status"],
+                    "tasks_done": it["tasks_done"],
+                    "tasks_total": it["tasks_total"],
+                    "host_ref": it["host_ref"],
+                }
+                for it in active
+            ],
+            "doctor_ok": len(doctor_issues) == 0,
+            "doctor_issues": doctor_issues,
+        },
+        "latest_record": _latest_record(),
+        "project_yaml_exists": (ROOT / "PROJECT.yaml").is_file(),
+    }
+
+
+def cmd_snapshot(args: argparse.Namespace) -> int:
+    data = _collect_snapshot()
+    if args.json:
+        emit("snapshot", True, data=data, as_json=True)
+        return 0
+
+    git = data["git"]
+    items = data["items"]
+    print("Project Snapshot (live)")
+    if git["is_git"]:
+        print(f"git: branch={git['branch'] or '-'} head={git['head_short'] or '-'} {git['head_subject'] or ''}".rstrip())
+        print(f"     dirty={git['dirty_count']} remote={git['remote_origin'] or '-'} worktrees={len(git['worktrees'])}")
+        ab = git["ahead_behind"]
+        if ab:
+            print(f"     ahead/behind vs {ab['base']}: +{ab['ahead']} / -{ab['behind']}")
+        else:
+            print("     ahead/behind: n/a")
+    else:
+        print("git: not a git worktree")
+    print(f"items: {items['active_count']} active | doctor={'PASS' if items['doctor_ok'] else 'FAIL'}")
+    for issue in items["doctor_issues"]:
+        print(f"  - {issue}")
+    for it in items["active"]:
+        tasks = f"{it['tasks_done']}/{it['tasks_total']}" if it["tasks_total"] else "-"
+        print(f"  {it['id_label']} [{it['status']}] {it['slug']} ({tasks}, {it['host_ref']})")
+    print(f"latest_record: {data['latest_record'] or '-'}")
+    print(f"project_yaml: {'yes' if data['project_yaml_exists'] else 'no'}")
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -616,6 +810,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_doc = sub.add_parser("doctor", help="Audit .scratch/ item hygiene.")
     p_doc.add_argument("--json", action="store_true")
     p_doc.set_defaults(func=cmd_doctor)
+
+    p_snap = sub.add_parser("snapshot", help="Read-only live snapshot of git/items/latest record/PROJECT.yaml.")
+    p_snap.add_argument("--json", action="store_true")
+    p_snap.set_defaults(func=cmd_snapshot)
 
     return parser
 
