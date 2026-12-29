@@ -11,11 +11,13 @@ origin: original
 | 类别 | 项 | 归属 | 默认位置 | 是否必须 |
 |---|---|---|---|---|
 | **本目录自带**（随 Git 同步） | `AGENTS.md`、`README.md`、`sops/`、`docs/`、`templates/`、`experiments/`、`skills/core/`、`skills/external/`、`scripts/`、`bootstrap/` | 公开仓 | `<ai_home>/` | 克隆即有 |
+| **公开通用工具链** | `bootstrap/software.public.json`（纯意图源）、`bootstrap/SOFTWARE.md`（自动生成视图） | 公开仓 | `<ai_home>/bootstrap/` | 克隆即有 |
 | **本机配置** | `machine.yaml`、`registry.local.json`、`deny-patterns.txt`、`USER/SOUL/COMMUNICATION.md` | 本机私有 | `<ai_home>/.local/` | 建议配置 |
 | **外部仓库** | `external_repos_dir`（如 `open-pstack`） | 本机可指定 | `<ai_home>/.local/repos` | `dev` 档需要 |
 | **会话内容积累** | `session_archive_dir`、`session_archive_state_dir`、`ai_session_export_dir` | 本机可指定 | `<ai_home>/.local/session-archive/{archive,state}` 与 `<ai_home>/.local/upstream/ai_session_export` | 用归档 SOP 时需要 |
 | **全局技能落点** | `agents_home`（含 `.skill-lock.json`） | 本机约定 | `${HOME}/.agents` | 建议保留默认 |
 | **私有自研技能仓** | `private_skills_repo` | 本机可选 | 无默认（未指定则跳过） | 可选 |
+| **私有软件登记目录** | `software_registry` | 本机可选 | 无默认（未指定则跳过） | 可选 |
 | **本机笔记库** | `vault_root` | 本机可选 | 无默认（未指定则跳过，不建空库） | `knowledge` 档需要 |
 
 路径解析优先级（所有脚本一致）：**`CLI 参数 > 环境变量 > machine.yaml > <ai_home>/.local/ 默认值`**。
@@ -26,7 +28,10 @@ origin: original
 
 ```bash
 python3 scripts/setup_check.py
+python3 scripts/check_software_public.py --check
 ```
+
+`setup_check.py` 同时核对公开工具链纯意图清单 `bootstrap/software.public.json` 是否存在，并在 `machine.yaml` 配置了 `software_registry` 时校验其存在且未落入公开跟踪目录。`check_software_public.py --check` 校验 `bootstrap/software.public.json` schema 与自动生成的 `bootstrap/SOFTWARE.md` 是否精确一致。
 
 输出状态含义：
 - `OK`：已显式配置且路径存在。
@@ -42,7 +47,7 @@ Agent 根据体检结果，向用户逐项确认以下缺失或未指定项（**
 1. `machine.yaml`：是否从 `bootstrap/machine.example.yaml` 复制到 `<ai_home>/.local/machine.yaml`（或指定 `$AI_WORKSPACE_CONFIG`）？
 2. `profiles`：本机开启哪些档位（默认 `core`；开发机加 `dev`；有笔记库加 `knowledge`）？
 3. 外部仓库与会话归档：直接沿用 `<ai_home>/.local/` 默认落点，还是指定自定义路径？
-4. 可选项：是否有需要接入的私有技能仓（`private_skills_repo`）或本地笔记库（`vault_root`）？
+4. 可选项：是否有需要接入的私有技能仓（`private_skills_repo`）、私有软件登记目录（`software_registry`）或本地笔记库（`vault_root`）？
 5. 个人偏好模板：是否把 `bootstrap/templates/{USER,SOUL,COMMUNICATION}.md` 复制到 `<ai_home>/.local/` 并开始填写？
 
 **安全红线**：`machine.yaml` 只存路径与开关，严禁写入 API key、token 或密码。密钥放在系统钥匙串或已忽略的 `.env.local` 中（可参考根目录 `.env.example`）。
@@ -64,9 +69,12 @@ python3 scripts/registry.py --check
 
 ```bash
 python3 scripts/setup_check.py
+python3 scripts/check_software_public.py --check
 python3 scripts/check_skills.py --check-counts
 python3 scripts/check_public_boundary.py
 ```
+
+`check_software_public.py --check` 校验 `bootstrap/software.public.json` schema 与 `bootstrap/SOFTWARE.md` 是否精确匹配 `--render` 输出；改清单后请运行 `python3 scripts/check_software_public.py --render` 重新生成，禁止手改视图。
 
 #### 本地禁词表 `deny-patterns.txt` 维护标准
 

@@ -19,6 +19,7 @@ origin: original
 | 场景 | 入口 |
 |---|---|
 | 新设备初始化 / 检查目录与配置 | `bootstrap/SETUP.md`、`python3 scripts/setup_check.py` |
+| 查看公开通用开源工具链清单 | `bootstrap/SOFTWARE.md`、`python3 scripts/check_software_public.py --check` |
 | 开发改动、修 bug、发版与登记 | `sops/dev-workflow.md` |
 | 阅读、记笔记与技能蒸馏 | `sops/reading-to-notes.md` |
 | 笔记库收件箱、入库与周期巡检 | `sops/knowledge-governance.md` |
