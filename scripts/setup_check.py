@@ -89,6 +89,14 @@ def main() -> int:
     local_root = ai_home / ".local"
     profiles = set(machine.get("profiles") or ["core"])
 
+    # 0. 公开通用工具链纯意图清单（随仓库自带）
+    public_software = REPO_ROOT / "bootstrap" / "software.public.json"
+    if public_software.is_file():
+        print(f"OK       {'software.public.json':<28} {public_software}")
+    else:
+        print(f"MISSING  {'software.public.json':<28} {public_software} (公开通用工具链清单缺失)")
+        issues.append(f"public software catalog missing: {public_software}")
+
     print(f"INFO     {'默认私有数据根':<28} {local_root}")
     print(f"INFO     {'已启用 profiles':<28} {', '.join(sorted(profiles))}")
     print()
@@ -124,8 +132,12 @@ def main() -> int:
     check_path("ai_session_export_dir", exp_path, required=False, is_default=not bool(exp_raw), issues=issues)
 
     # 4. 可选根（无默认落点，未指定则跳过）
-    for key in ("private_skills_repo", "vault_root"):
-        val = roots.get(key, "")
+    optional_roots = {
+        "private_skills_repo": roots.get("private_skills_repo", ""),
+        "software_registry": roots.get("software_registry") or machine.get("software_registry", ""),
+        "vault_root": roots.get("vault_root", ""),
+    }
+    for key, val in optional_roots.items():
         if val:
             p = reg.expand_path(val, home_map)
             check_path(key, p, required=(key == "vault_root" and "knowledge" in profiles), is_default=False, issues=issues)

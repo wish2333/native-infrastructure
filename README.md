@@ -34,7 +34,7 @@
 - `AGENTS.md` — 轻量、工具无关的全局规则与路由。
 - `CONTRIBUTING.md` — 来源声明（`origin`）、A/B 准入门禁、安全边界与跨平台脚本规范。
 - `CHANGELOG.md` — 只记录已验证的框架改动与关键决策。
-- `bootstrap/` — 新设备引导（`SETUP.md`）、`machine.example.yaml` 与 3 份个人配置空白模板。
+- `bootstrap/` — 新设备引导（`SETUP.md`）、`machine.example.yaml`、3 份个人配置空白模板，以及跨设备公开工具链清单源 `software.public.json` 与自动生成视图 [`SOFTWARE.md`](bootstrap/SOFTWARE.md)。
 - `skills/` — `core/`（核心技能）、`templates/`（预留）、`external/`（纯意图目录与安装脚本）、`registry.public.json`。
 - `sops/` — 可移植的标准操作流程（开发、阅读、知识治理、会话归档、规则晋升、上下文 ROI 审计）。
 - `templates/` — 转正后的正式模板：`owner-bot-template/`（宿主无关的 Owner Bot Home 与跨 Bot 协议）与 `project-template/`（Copier 双层项目仓模板）。
