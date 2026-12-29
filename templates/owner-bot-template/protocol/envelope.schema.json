@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Cross-Owner Handoff Envelope",
-  "description": "宿主无关的跨 Owner Bot 结构化交接信封（用于本地 outbox/inbox 总线或未来 A2A 传输层）。",
+  "description": "宿主无关的跨 Owner Bot 结构化交接信封：仅在宿主未提供原生代理消息/移交（mail/handoff）通道时用于本地 outbox/inbox 文件总线或未来 A2A 传输层；若宿主已提供代理消息/移交通道（见对应宿主适配层）则优先使用宿主原生通道。",
   "type": "object",
   "required": [
     "envelope_id",

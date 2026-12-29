@@ -7,7 +7,7 @@
 ## 常用命令
 
 ```bash
-# 统一仓库门禁（提交前必跑；发版/收尾加 --with-doctor）与本地 Item / Ticket 管理
+# 统一仓库门禁（提交前必跑；发版/收尾加 --with-doctor）与本地工作包管理（scripts/item.py）
 python3 scripts/check_repo.py
 python3 scripts/check_repo.py --with-doctor
 python3 scripts/item.py list
@@ -44,7 +44,7 @@ bun run build && bun run test
 {% endif %}
 - **事故复盘库（修改相关模块前必读）**：[`docs/postmortem/README.md`](docs/postmortem/README.md)
 - **项目对外名片 / 术语规范 / Bot 接入**：[`PROJECT.yaml`](PROJECT.yaml) · [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) · [`docs/BOT_ONBOARDING.md`](docs/BOT_ONBOARDING.md)
-- **不默认读（冷存档）**：`README.md`、`CHANGELOG.md`、`docs/records/`（仅历史追溯）；进行中的 `ticket=item`（见 `.scratch/ITEM.TEMPLATE.md`）与任务书（见 `.scratch/BRIEF.TEMPLATE.md`）放 `.scratch/<slug>/`。
+- **不默认读（冷存档）**：`README.md`、`CHANGELOG.md`、`docs/records/`（仅历史追溯）；进行中的本地工作包（`ITEM.md`，见 `.scratch/ITEM.TEMPLATE.md`）、规格文档（`spec.md`，见 `.scratch/SPEC.TEMPLATE.md`）与单次派发任务书（`BRIEF.md`，见 `.scratch/BRIEF.TEMPLATE.md`）放 `.scratch/<slug>/`。
 
 ## 架构红线（项目演进时补充，每条必须对应真实约束）
 
@@ -56,4 +56,4 @@ bun run build && bun run test
 
 1. **机械门禁先过**：任何改动交付前必须通过 `python3 scripts/check_repo.py` 及所选栈的构建与测试；发版、签收清场与零散事项收尾必须跑 `python3 scripts/check_repo.py --with-doctor`。
 2. **独立验收不自判**：高判断力改动或视觉/交互改动须由独立视角对照真实产物与准出契约验收；构建通过不等于完成。
-3. **跨会话/跨层交接落盘**：交接任务书统一写入 `.scratch/<slug>/BRIEF.md`（参考 `.scratch/BRIEF.TEMPLATE.md`），写明目标、准出标准、材料角色与边界，不靠口头转述。
+3. **跨会话/跨层交接落盘**：单次派发任务书统一写入 `.scratch/<slug>/BRIEF.md`（参考 `.scratch/BRIEF.TEMPLATE.md`，可引用同目录 `spec.md`），写明目标、准出标准、材料角色与边界，不靠口头转述。

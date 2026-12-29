@@ -12,27 +12,31 @@ python3 scripts/check_repo.py --staged        # 仅扫描已暂存改动（pre-c
 python3 scripts/check_repo.py --with-doctor   # 发版 / 签收清场门禁（含 .scratch/ doctor）
 ```
 
-## 2. 本地 Item / Ticket 管理：`item.py`
+## 2. 本地工作包（Workpack）管理：`item.py`
 
-直接以 `.scratch/<slug>/ITEM.md` 为单一事实源管理推进期任务（`ticket = item`），无独立数据库，支持与 Orca Item 双向关联。脚本会解析共享主仓根（隔离 worktree 中的只读命令也能看见主仓 `.scratch/`），动态现状一律用只读 `snapshot` 现场探测，不手抄到静态文档。
+直接以 `.scratch/<slug>/ITEM.md` 为单一事实源管理仓内推进期的**本地工作包 / 事项草稿（Workpack / Draft）**（无独立数据库）。本脚本管理的是项目仓本地交货账本，与编排宿主事项（如 Orca Item）分层管理，可经 `--host-ref` 手动登记关联的宿主事项编号（默认 `local-only`，不做自动双向同步）。脚本会解析共享主仓根（隔离工作树中的只读命令也能看见主仓 `.scratch/`），动态现状一律用只读 `snapshot` 现场探测，不手抄到静态文档。
 
-### 状态生命周期
+- `ITEM.md`：本地工作包账本（模板 `.scratch/ITEM.TEMPLATE.md`）
+- `spec.md`：需求/接口/交互规格文档（模板 `.scratch/SPEC.TEMPLATE.md`，加 `--with-spec` 自动生成）
+- `BRIEF.md`：单次派发工作者（Worker）的任务书（模板 `.scratch/BRIEF.TEMPLATE.md`，加 `--with-brief` 自动生成，对应宿主派发参数如 Orca `--spec-file`）
 
-`open`（待开工）→ `in-progress`（推进中） / `blocked`（被依赖阻塞）→ `pending-approval`（挂起待集中审批）→ `resolved`（已完成）→ `archived`（已移入 `.scratch/_archive/`）
+### 本地状态生命周期
+
+`open`（待开工）→ `in-progress`（推进中） / `blocked`（被依赖阻塞）→ `pending-approval`（挂起待集中审批）→ `resolved`（本地执行侧已交货，待四关验收）→ `archived`（已验收盘点并移入 `.scratch/_archive/`）
 
 ### 常用命令
 
 ```bash
-# 1. 新建 Item（自动分配递增编号 #001...；加 --with-brief 同建纯净任务书 BRIEF.md）
-python3 scripts/item.py new <slug> --title "<标题>" --type feature --host-ref "Item #12" --with-brief
+# 1. 新建本地工作包（自动分配递增编号 #001...；--with-brief 建任务书，--with-spec 建规格文档）
+python3 scripts/item.py new <slug> --title "<标题>" --type feature --host-ref "Item #12" --with-brief --with-spec
 
-# 2. 查看看板 / 筛选未阻塞可开工条目 / 含已归档条目
+# 2. 查看看板 / 筛选未阻塞可开工工作包 / 含已归档工作包
 python3 scripts/item.py list
 python3 scripts/item.py list --ready
 python3 scripts/item.py list --status pending-approval
 python3 scripts/item.py list --all
 
-# 3. 查看单个条目（支持数字编号 1 / #001 或 slug）
+# 3. 查看单个工作包（支持数字编号 1 / #001 或 slug）
 python3 scripts/item.py show 1
 
 # 4. 更新元数据（状态、负责人、分支、依赖等，不破坏正文）
@@ -42,10 +46,10 @@ python3 scripts/item.py update 2 --status blocked --blocked-by 1
 # 5. 追加带日期的进展或决策备注
 python3 scripts/item.py comment 1 "已完成初版实现并通过门禁" --author lead
 
-# 6. 集中审批队列（汇总所有 pending-approval 或含未勾选审批项的条目）
+# 6. 集中审批队列（汇总所有 pending-approval 或含未勾选审批项的工作包）
 python3 scripts/item.py approvals
 
-# 7. Owner Bot 只读验收队列（分桶列出待验货 resolved / 未认领 local-only / 已绑定条目与风险提示）
+# 7. Owner Bot 只读验收队列（分桶列出待验货 resolved / 未认领 local-only / 已登记引用与风险提示）
 python3 scripts/item.py intake
 python3 scripts/item.py intake --json
 
@@ -65,4 +69,4 @@ python3 scripts/item.py snapshot --json
 
 - 任意子命令追加 `--json` 均返回统一结构：`{"ok": bool, "command": str, "data": ..., "error": str | null}`。
 - 确定性退出码：`0`（成功；`snapshot` 恒为 0）、`1`（未找到或 `doctor` 发现问题）、`2`（参数或格式校验失败）。
-- `snapshot --json` 的 `data` 包含 `git`（分支、短 HEAD、脏文件、origin、ahead/behind、worktrees）、`items`（活跃条目与 doctor 状态）、`latest_record` 与 `project_yaml_exists`。
+- `snapshot --json` 的 `data` 包含 `git`（分支、短 HEAD、脏文件、origin、ahead/behind、worktrees）、`items`（活跃工作包与 doctor 状态）、`latest_record` 与 `project_yaml_exists`。
