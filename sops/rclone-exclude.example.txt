@@ -1,0 +1,27 @@
+# rclone 统一排除表模板（与 FreeFileSync 共用同口径）
+#
+# 部署：复制到本机 ~/.config/rclone/exclude.txt，并在 rclone 命令中追加
+#   --exclude-from "<exclude-file>"
+# FreeFileSync 可在过滤器设置中填入相同条目。
+
+# FreeFileSync 状态、锁与临时文件
+sync.ffs_db
+sync.ffs_lock
+*.ffs_tmp
+
+# macOS 系统垃圾与索引
+.DS_Store
+._*
+.Spotlight-V100/**
+.Trashes/**
+.fseventsd/**
+.TemporaryItems/**
+
+# Windows 系统垃圾与卷信息
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/**
+System Volume Information/**
+
+# NAS 回收站（rclone 将行首 # 视作注释，故转义为 \#；FreeFileSync 可直接填 #recycle）
+\#recycle/**
