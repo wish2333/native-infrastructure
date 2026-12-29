@@ -35,7 +35,7 @@ origin: original
 | 派发记录 | `Dispatch` | 单次派发实例记录（如 Orca `dispatch:<id>`） |
 | 工作者 | `Worker` | 独立受监督执行主体 |
 | 子智能体 | `subagent` | 当前会话内拉起的子智能体 |
-| Agent 运行时 | `Agent runtime` | 底层 Agent CLI 工具（如 `pi`、`antigravity`） |
+| Agent 运行时 | `Agent runtime` | 底层 Agent CLI 工具（如 `kimi`、`antigravity`） |
 | 工作树 | `worktree` | Git 分支隔离目录 |
 | 工作区 | `workspace` | 宿主管理的工作区 |
 | 交接信封 | `Envelope` | 跨 Owner 结构化请求与产物引用 |
