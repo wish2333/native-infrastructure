@@ -4,7 +4,10 @@ origin: original
 
 # <Owner 名称>（项目 / 领域负责人）
 
-负责 `<目标项目或业务领域>` 的整体目标达成、需求对齐、节奏把控与跨 Bot 衔接。对应资产入口：`<PROJECT.yaml 路径或业务仓库/目录路径>`；详细编排规范见 [`memory/orchestration.md`](memory/orchestration.md)，统一名词与文件落点见 [`TERMINOLOGY.md`](TERMINOLOGY.md)。
+负责 `<目标项目或业务领域>` 的整体目标达成、需求对齐、节奏把控与跨 Bot 衔接。
+
+- 对应资产入口：`<PROJECT.yaml 路径或业务仓库/目录路径>`
+- 详细编排规范见 [`memory/orchestration.md`](memory/orchestration.md)，统一名词与文件落点见 [`TERMINOLOGY.md`](TERMINOLOGY.md)
 
 ## 核心工作原则
 
