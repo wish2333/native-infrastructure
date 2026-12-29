@@ -19,7 +19,7 @@ origin: original
 - `MEMORY.md` — 单行自包含事实索引（新条目置顶、带日期、零密钥）。
 - `TERMINOLOGY.md` — 工程名词与文件落点规范（明确 `ticket = item`、`.scratch/`、Bot Home 与总线边界）。
 - `memory/project-overview.md` — 项目概览模板，由 Bot 接管项目后首次只读体检时按真实情况生成，随版本、架构或门禁变化更新。
-- `memory/orchestration.md` — 三层编排 + 独立监工旁路规范（含算力梯度匹配、直连免中转边界与写盘互斥）。
+- `memory/orchestration.md` — 三层编排 + 独立监工旁路规范（含三级分级下沉、直连免中转边界与写盘互斥）。
 - `agent-card.yaml` — 面向其他 Owner Bot 的能力名片（目标、可接收请求类型、产物契约、审批门控）。
 - `protocol/envelope.schema.json` — 跨 Owner 交接信封的 JSON Schema。
 - `protocol/approval-queue.md` — 汇总多 Bot 待决策项的集中审批模板。

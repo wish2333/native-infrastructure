@@ -46,28 +46,29 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 | `MEMORY.md` | `<bot-home>/MEMORY.md` | 由 Orca 托管，**不要整文件覆盖**；新增条目在第 4 步让 Bot 写入（或按 `orca bot memory --help` 维护），每行一条、带 `YYYY-MM-DD`、零密钥；删改单行用 `orca bot memory forget --fact '<该行原文>'`，直接手改会在回合结束后被还原 |
 | `memory/orchestration.md` | `<bot-home>/memory/orchestration.md` | 按模板保留（含通用角色分层、5 项派发契约与 sub-agent 边界） |
 | `memory/project-overview.md` | `<bot-home>/memory/<project-slug>-overview.md` | 可先拷入 `<bot-home>/memory/project-overview.md` 供第 4 步参照，生成 `<project-slug>-overview.md` 后删除占位模板（也可直接按模板字段生成） |
-| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写重/轻两档 agent/model 映射与 Orca 派发规则（见下方小节） |
+| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（轻量执行档 / 中档 sub-agent 档 / 重模型升级档）的 agent/model 映射与 Orca 派发规则（见下方小节） |
 | `agent-card.yaml` | `<bot-home>/agent-card.yaml` | 填写 `id`、`name`、`mission` 与 `project_manifest`（指向项目仓 `PROJECT.yaml`）；Orca 不生成此文件 |
 | `TERMINOLOGY.md` | `<bot-home>/TERMINOLOGY.md` | 按模板保留 |
 | `protocol/` | `<bot-home>/protocol/` | 使用本地信封总线时再复制 |
 | — | `<bot-home>/AGENTS.md`、`CLAUDE.md`、`bot.json` | 由 Orca 生成和维护，不要手改 |
 
-### 补写本机算力映射（`<bot-home>/memory/host-runtime.md`）
+### 补写本机分级下沉映射（`<bot-home>/memory/host-runtime.md`）
 
-先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 agent/model），在 `<bot-home>/memory/host-runtime.md` 落盘本机两档映射，避免 Bot 派发时全用默认重模型或无角色裸派：
+先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 agent/model），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止粗暴二档化或跳过前两档直接默认用重模型：
 
 ```markdown
-# Orca 本机执行器映射
+# Orca 本机执行器与分级下沉映射
 
-| 算力档位 | 适用角色 | 本机 Agent / Model | 工作树策略 |
+| 算力档位 | 适用角色 / 场景 | 本机 Agent / Model | 工作树策略 |
 |---|---|---|---|
-| **重模型档** | `主责·<模块>`、`监工·<专项>`、高风险原创/架构终审 | `<填写本机重模型 agent 与 model>` | 主责/监工只读调研可共享；涉及改码或打样写盘走隔离 worktree |
-| **轻量档** | `执行·<任务>`、`盲审·<对象>`、`轻量执行·<事项>` | `<填写本机轻量 agent 与 model>` | 写盘/实现/归档/带构建副作用的盲审走隔离 worktree；纯只读门禁核验加只读红线即可，事后核对 `git status` 干净 |
+| **第 1 档 · 轻量执行档（默认首选）** | 常规/轻量下沉、`执行·<任务>`、`盲审·<对象>`、`轻量执行·<事项>` | `<填写本机轻量独立执行器与默认模型>` | 写盘/实现/归档/带构建副作用的盲审走隔离 worktree；纯只读门禁核验加只读红线即可，事后核对 `git status` 干净 |
+| **第 2 档 · 中档 Sub-agent 档（稍有难度）** | 稍有难度的多文件分析、复杂批量核验、局部深度调研与并行分片 | `<填写当前执行器内 sub-agent 默认中档模型；若需隔离工作树填中档独立执行器>` | 默认在当前执行器内以 sub-agent 并行（无写盘隔离需求）；需独立写盘时走隔离 worktree |
+| **第 3 档 · 重模型档（确有高难升级）** | `主责·<模块>`、`监工·<专项>`、无样板原创打样、复杂架构取舍与高风险终审 | `<填写本机高难重模型 agent 与 model>` | 主责/监工只读调研可共享；涉及改码或打样写盘走隔离 worktree |
 
 ## 派发硬规则
-- 启动 Worker 时，标题必须带角色前缀（`主责·` / `执行·` / `盲审·` / `监工·` / `轻量执行·`），其中**盲审默认走轻量档**，仅系统性偏差或根因排查才升级重模型档 `监工·<专项>`。
+- 严格遵循三级逐级升级：**常规/轻量优先第 1 档轻量执行器 → 稍有难度用第 2 档当前执行器内 sub-agent（默认显式指定中档模型）→ 确有高难度才升第 3 档重模型**，不得默认直上重模型。
+- 启动独立 Worker 时，标题必须带角色前缀（`主责·` / `执行·` / `盲审·` / `监工·` / `轻量执行·`），其中**盲审默认走第 1 档轻量执行**，仅系统性偏差或反复返工时才升级第 3 档重模型 `监工·<专项>`。
 - 派发正文首段必须按 `memory/orchestration.md` 填齐 5 项派发契约（角色、读写与工作树边界、必读入口、sub-agent 授权、准出与回传）。
-- 多文件盘点、批量核验、重复检索/采图优先在当前执行器内拆给 sub-agent 并行；仅在需要隔离 worktree、纯净上下文或独立盲审/监工时另起 Orca Worker。
 ```
 
 ## 第 4 步：让 Bot 对齐项目
@@ -87,7 +88,7 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 2. 在项目仓根目录运行 python3 <project-repo>/scripts/check_repo.py 和 python3 <project-repo>/scripts/item.py intake --json。
 3. 按项目真实情况在你的 Bot Home 生成 memory/<project-slug>-overview.md（覆盖仓库路径、当前状态、Git 与工作树边界、技术栈与目录、文档入口、验证命令、公开边界、当前推进重点；如存在占位模板 memory/project-overview.md 生成后请删除）。
 4. 在 MEMORY.md 写入带今日日期的项目索引（指向该概览文件），以及验证命令、公开边界、Worktree 红线和派发规则入口（memory/orchestration.md、memory/host-runtime.md）。
-5. 完成后向我汇报：当前版本与最近提交、门禁命令与结果、当前推进重点、是否有未归档的 .scratch/ 事项待验收，以及后续派发 Worker 时的默认重/轻档位与 5 项派发契约。
+5. 完成后向我汇报：当前版本与最近提交、门禁命令与结果、当前推进重点、是否有未归档的 .scratch/ 事项待验收，以及后续派发时的三级分级下沉档位与 5 项派发契约。
 ```
 
 ## 第 5 步：验收
@@ -100,7 +101,7 @@ orca bot tools --bot <bot-name>
 - `orca bot list` 能看到该 Bot，且用途描述与 `SOUL.md` 第一段一致（不含 `origin: original` 或未替换占位符）。
 - `orca bot tools --bot <bot-name>` 能列出工具；需要登录或有异常时会注明。
 - 新建 Bot 的对话能正常响应，并只读跑通项目门禁。
-- `<bot-home>/memory/<project-slug>-overview.md` 已生成（无残留 `project-overview.md` 占位模板），`<bot-home>/memory/host-runtime.md` 已按本机可用模型填好重/轻两档映射，`MEMORY.md` 有对应索引与派发规则入口。
+- `<bot-home>/memory/<project-slug>-overview.md` 已生成（无残留 `project-overview.md` 占位模板），`<bot-home>/memory/host-runtime.md` 已按本机可用模型填好三级分级下沉映射，`MEMORY.md` 有对应索引与派发规则入口。
 - 让 Bot 复述项目版本、门禁命令、当前推进重点，以及派发 Worker 的角色前缀、5 项派发契约与 sub-agent 选用边界，核对与仓库实际输出及规范一致。
 - 项目仓 `git status` 干净，说明 Bot 没有直接改仓内文件。
 
