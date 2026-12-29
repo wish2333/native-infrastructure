@@ -1,0 +1,36 @@
+# Item / Ticket — <slug>
+
+> 用途：本地 `.scratch/<slug>/ITEM.md` 模板，与编排宿主（如 Orca）的 `Item` 概念 1:1 对齐（`ticket = item`）。仅在开发推进期存放于 `.scratch/`（`.gitignore` 忽略，不入 Git）；验收定稿后仅将提炼结果写入版本记录目录。
+
+- **ID**: `#001`
+- **Status**: `open` <!-- open | in-progress | blocked | pending-approval | resolved | archived -->
+- **Type**: `feature` <!-- feature | bugfix | research | prototype | chore -->
+- **Host Item Ref**: `local-only` <!-- 如关联 Orca Item，填 Item #<n> -->
+- **Owner / Lead**: `<owner-slug>` / `<lead-session>`
+- **Branch / Worktree**: `<branch-or-worktree>`
+- **Blocked by**: `none`
+
+## 1. 目标与准出标准
+
+- **要解决的问题 / 最终体验**：
+- **必须规避的跑偏形态**：
+- **准出标准（完成定义）**：
+
+## 2. 材料清单与角色声明（必填）
+
+| 材料路径 / 链接 | 角色（`reference_benchmark` / `direct_asset` / `evidence`） | 说明 |
+|---|---|---|
+| | | |
+
+## 3. 子任务拆解（Tickets）
+
+- [ ] `01` — `<子任务描述>`（复杂子项可拆至 `issues/01-<slug>.md`）
+- [ ] `02` — `<子任务描述>`
+
+## 4. 待拍板 / 集中审批点
+
+- [ ] `<需要人类或 Owner 拍板的取舍/风险>`
+
+## 5. 进展与结论（Comments）
+
+- `YYYY-MM-DD`: `<关键进展、阻塞原因或最终结论指针>`

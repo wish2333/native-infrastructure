@@ -32,6 +32,7 @@ PUBLIC_TOP_DIRS = {
     "scripts",
     "skills",
     "sops",
+    "templates",
 }
 
 

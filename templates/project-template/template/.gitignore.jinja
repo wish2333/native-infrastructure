@@ -1,0 +1,39 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local secrets & scratch workspace
+.env
+.env.*
+!.env.example
+.scratch/*
+!.scratch/BRIEF.TEMPLATE.md
+!.scratch/ITEM.TEMPLATE.md
+{% if use_python %}
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+{% endif %}
+{% if use_go %}
+
+# Go
+bin/
+dist/
+*.exe
+{% endif %}
+{% if use_ts_web %}
+
+# TypeScript / Web
+node_modules/
+dist/
+.astro/
+.nuxt/
+.output/
+{% endif %}

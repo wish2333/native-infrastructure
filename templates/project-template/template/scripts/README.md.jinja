@@ -1,0 +1,68 @@
+# 工程脚本使用说明（`scripts/`）
+
+本目录提供跨平台、零第三方依赖的 Python 3 工程脚本，面向人类开发者与 AI Agent（所有业务命令均支持 `--help`）。
+
+## 1. 统一仓库门禁：`check_repo.py`
+
+提交前校验 `AGENTS.md` 体积与行数预算、通用敏感边界与文档相对链接；加 `--with-doctor` 时额外只读调用 `item.py doctor --json` 并将 `.scratch/` 问题并入门禁（发版与收尾必跑）：
+
+```bash
+python3 scripts/check_repo.py                 # 扫描全仓可跟踪文件
+python3 scripts/check_repo.py --staged        # 仅扫描已暂存改动（pre-commit 自动调用）
+python3 scripts/check_repo.py --with-doctor   # 发版 / 签收清场门禁（含 .scratch/ doctor）
+```
+
+## 2. 本地 Item / Ticket 管理：`item.py`
+
+直接以 `.scratch/<slug>/ITEM.md` 为单一事实源管理推进期任务（`ticket = item`），无独立数据库，支持与 Orca Item 双向关联。脚本会解析共享主仓根（隔离 worktree 中的只读命令也能看见主仓 `.scratch/`），动态现状一律用只读 `snapshot` 现场探测，不手抄到静态文档。
+
+### 状态生命周期
+
+`open`（待开工）→ `in-progress`（推进中） / `blocked`（被依赖阻塞）→ `pending-approval`（挂起待集中审批）→ `resolved`（已完成）→ `archived`（已移入 `.scratch/_archive/`）
+
+### 常用命令
+
+```bash
+# 1. 新建 Item（自动分配递增编号 #001...；加 --with-brief 同建纯净任务书 BRIEF.md）
+python3 scripts/item.py new <slug> --title "<标题>" --type feature --host-ref "Item #12" --with-brief
+
+# 2. 查看看板 / 筛选未阻塞可开工条目 / 含已归档条目
+python3 scripts/item.py list
+python3 scripts/item.py list --ready
+python3 scripts/item.py list --status pending-approval
+python3 scripts/item.py list --all
+
+# 3. 查看单个条目（支持数字编号 1 / #001 或 slug）
+python3 scripts/item.py show 1
+
+# 4. 更新元数据（状态、负责人、分支、依赖等，不破坏正文）
+python3 scripts/item.py update 1 --status in-progress --branch feat/demo
+python3 scripts/item.py update 2 --status blocked --blocked-by 1
+
+# 5. 追加带日期的进展或决策备注
+python3 scripts/item.py comment 1 "已完成初版实现并通过门禁" --author lead
+
+# 6. 集中审批队列（汇总所有 pending-approval 或含未勾选审批项的条目）
+python3 scripts/item.py approvals
+
+# 7. Owner Bot 只读验收队列（分桶列出待验货 resolved / 未认领 local-only / 已绑定条目与风险提示）
+python3 scripts/item.py intake
+python3 scripts/item.py intake --json
+
+# 8. 验收定稿后归档（硬护栏：必须指定 --record <冷存档路径>，或显式 --no-record --reason "<原因>"）
+python3 scripts/item.py archive 1 --record docs/records/v0.1.0.md
+python3 scripts/item.py archive 2 --no-record --reason "纯杂项草稿无需冷存档"
+
+# 9. 体检 .scratch/（检查缺 ITEM.md 的孤立目录、非法状态或悬空依赖）
+python3 scripts/item.py doctor
+
+# 10. 只读实时快照（git / items / 最新冷存档 / PROJECT.yaml，动态现状唯一入口）
+python3 scripts/item.py snapshot
+python3 scripts/item.py snapshot --json
+```
+
+### Agent 调用契约
+
+- 任意子命令追加 `--json` 均返回统一结构：`{"ok": bool, "command": str, "data": ..., "error": str | null}`。
+- 确定性退出码：`0`（成功；`snapshot` 恒为 0）、`1`（未找到或 `doctor` 发现问题）、`2`（参数或格式校验失败）。
+- `snapshot --json` 的 `data` 包含 `git`（分支、短 HEAD、脏文件、origin、ahead/behind、worktrees）、`items`（活跃条目与 doctor 状态）、`latest_record` 与 `project_yaml_exists`。

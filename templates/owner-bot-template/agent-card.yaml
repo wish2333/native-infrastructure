@@ -1,0 +1,33 @@
+# Agent Card — 面向其他 Owner Bot 的能力名片（借鉴 A2A 约定，宿主无关）
+# 实例化时复制到本机私有 Bot Home 并填写真实字段，勿包含密钥或私密路径。
+
+id: "<owner-slug>"                    # 例如: milo-cut-owner | growth-social-owner | user-research-owner
+name: "<Owner 名称>"
+kind: "project-owner"                 # project-owner | domain-owner (如 growth / research)
+mission: "<一句话说明该 Owner 端到端负责什么最终结果>"
+
+# 若负责具体代码/资产仓，指向其对外名片；纯横向业务 Owner 可留空
+project_manifest: "<path/to/PROJECT.yaml>"
+
+# 接受哪些结构化请求（跨 Owner 协作入口）
+accepts:
+  - type: "insight_handoff"
+    description: "接收用户调研或外部反馈的结构化痛点与证据链"
+    requires_human_approval: true
+  - type: "asset_request"
+    description: "按公开边界提供已验收的演示素材、版本说明或能力清单"
+    requires_human_approval: false
+
+# 向外产出哪些标准事件或产物
+emits:
+  - type: "release_ready"
+    description: "版本通过全部门禁与验收后，向横向 Owner 广播已验证卖点与公开素材"
+  - type: "approval_request"
+    description: "向人类集中审批队列提交需拍板的目标/发布决策"
+
+# 严格状态封装：跨 Bot 只交换信封与产物引用，不暴露内部记忆或原始对话
+state_encapsulation: true
+approval_policy:
+  external_publish: "human_required"
+  scope_change: "human_required"
+  main_branch_write: "owner_serialized"

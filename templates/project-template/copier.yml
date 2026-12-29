@@ -1,0 +1,65 @@
+_min_copier_version: "9.0.0"
+_subdirectory: template
+
+project_name:
+  type: str
+  help: "项目展示名称（例如 Milo-Cut）"
+
+project_slug:
+  type: str
+  help: "仓库与包短名（小写字母、数字与连字符）"
+  default: "{{ project_name | lower | replace(' ', '-') }}"
+
+project_summary:
+  type: str
+  help: "一句话项目定位（面向人、Owner Bot 与横向协作 Bot）"
+  default: "TBD"
+
+git_author_name:
+  type: str
+  help: "commit-msg 门禁校验的 Git 作者名"
+  default: "your-name"
+
+git_author_email:
+  type: str
+  help: "commit-msg 门禁校验的 Git 作者邮箱"
+  default: "you@example.com"
+
+use_python:
+  type: bool
+  help: "启用 Python（uv + ruff + pytest + Pydantic v2）语言包？"
+  default: false
+
+use_go:
+  type: bool
+  help: "启用 Go（零 CGO 原生工具 / Agent CLI）语言包？"
+  default: false
+
+use_mygo:
+  type: bool
+  help: "启用 MyGo 原生 GUI 附加约束？"
+  default: false
+  when: "{{ use_go }}"
+
+use_ts_web:
+  type: bool
+  help: "启用 TypeScript / Web（bun + Vite / Astro / Vue）语言包？"
+  default: false
+
+ts_framework:
+  type: str
+  help: "前端框架类型"
+  choices:
+    - astro
+    - vue
+    - nuxt
+    - react
+    - vite
+  default: astro
+  when: "{{ use_ts_web }}"
+
+use_hybrid_bridge:
+  type: bool
+  help: "启用前后端桌面桥接（PyWebView / Electron）叠加包？"
+  default: false
+  when: "{{ use_python and use_ts_web }}"

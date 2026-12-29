@@ -1,0 +1,34 @@
+# 工程名词与文件落点规范（Terminology & Placement）
+
+统一项目仓、编排宿主与跨 Owner Bot 协作中的核心术语及唯一存放位置，避免新目录或新 Agent 混淆概念、乱放文件。
+
+## 1. 核心等价概念：`ticket` = `item`
+
+- **本质一致**：`ticket`（本地工作流 / 技能用语）与 `item`（编排宿主如 Orca 的任务条目）指代同一个概念——**正在推进中的单个可追踪工作单元**（包含目标、状态、拆解子任务、讨论与验收条件）。
+- **存放与生命周期分界**：
+  - **进行中（热草稿，不入 Git）**：统一落在项目仓 `.scratch/<slug>/`（已被 `.gitignore` 忽略），按需包含 `ITEM.md`、`BRIEF.md`（任务书）、`spec.md`（规格）与 `issues/NN-<slug>.md`（编号子 ticket / item）；日常建单、筛选、集中审批与归档命令见 [`scripts/README.md`](../scripts/README.md)。
+  - **已定稿（冷存档，入 Git）**：仅在版本或里程碑通过验收后，把提炼好的因果链（`PRD → 设计与契约 → 执行取舍 → 验收结果 → Release Note`）写入 `docs/records/vX.Y.Z.md`，**禁止把 `.scratch/` 里的过程草稿直接提交到 `docs/`**。
+
+## 2. 项目仓内文件落点对照
+
+| 名词 | 含义 | 唯一落点 | 是否入 Git | 热/冷上下文 |
+|---|---|---|---|---|
+| **Ticket / Item** | 进行中的任务单元、子票、草稿与临时调研 | `.scratch/<slug>/`（如 `ITEM.md`、`issues/NN-<slug>.md`；模板：`.scratch/ITEM.TEMPLATE.md`） | 否（仅模板入仓） | 仅当前任务读取 |
+| **Brief** | 第 2 层主责交给第 3 层心流执行层的纯净任务书 | `.scratch/<slug>/BRIEF.md`（模板：`.scratch/BRIEF.TEMPLATE.md`） | 仅模板入仓 | 第 3 层唯一入口 |
+| **Record** | 已验收版本的完整因果流水账 | `docs/records/vX.Y.Z.md`（模板：`docs/records/TEMPLATE.md`） | 是 | 冷存档（默认不读） |
+| **Postmortem** | 已真实发生且静态检查难兜底的事故复盘 | `docs/postmortem/NNN-<slug>.md` | 是 | 修改相关模块前按需读 |
+| **Guide** | 某语言/栈的高杠杆约定与防坑清单（≤ 120 行） | `docs/guides/<lang>.md` | 是 | 按需读取 |
+| **Manifest** | 面向 Owner Bot 与横向 Bot 的项目对外名片 | `PROJECT.yaml` | 是 | 慢变，供外部只读 |
+| **AGENTS.md** | 仓库默认入口、硬红线、按需路由与验证合同 | `AGENTS.md`（`CLAUDE.md` 单行指向它） | 是 | 热上下文（硬上限 4 KB） |
+
+## 3. 角色与跨 Bot 协作名词（存放在代码仓之外）
+
+| 名词 | 含义 | 存放位置（严禁写入代码仓） |
+|---|---|---|
+| **Owner Bot（第 1 层）** | 项目/领域负责人：与人类对齐目标、集中审批、横向协作、把控主仓写盘互斥（不直接改代码仓） | 独立 Bot Home（`<ai_home>/.local/bots/<slug>/`） |
+| **Lead（第 2 层）** | 核心/页面主责：端到端设计、无样板原创打样定调与终审，调研审阅可直连人类 | 编排宿主管理的独立会话与工作树 |
+| **Flow Executor（第 3 层）** | 心流全栈执行层：读 `BRIEF.md` 进纯净上下文端到端实现，可自派 `sub-agent` | 隔离 `git worktree` |
+| **Supervisor（独立旁路）** | 独立监工：仅在系统性偏差或反复返工时由 Owner 派发，只读查根因并产出修复编排单 | 独立只读会话 |
+| **Agent Card** | 声明 Owner 能力、接收请求与审批门控的名片 | `<bot-home>/agent-card.yaml` |
+| **Envelope（交接信封）** | 跨 Owner（如项目 Owner ↔ 社媒/调研 Owner）交换请求与产物的结构化消息 | 本地控制面总线（`<ai_home>/.local/bus/`） |
+| **Material Role（材料角色）** | 派发与交接必填：`reference_benchmark`（参考标尺，禁直用）、`direct_asset`（直接素材）、`evidence`（实测证据） | 写入 `BRIEF.md` 与交接信封 |

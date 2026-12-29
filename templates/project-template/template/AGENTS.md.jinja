@@ -1,0 +1,59 @@
+# AGENTS.md — {{ project_name }}
+
+{{ project_summary }}
+
+> 本文件硬上限 **4 KB / 120 行**（由 `scripts/check_repo.py` 强制校验）。只保留不可自动化的高杠杆判断、精确命令与按需路由；禁止罗列目录树、文件清单或动态历史。
+
+## 常用命令
+
+```bash
+# 统一仓库门禁（提交前必跑；发版/收尾加 --with-doctor）与本地 Item / Ticket 管理
+python3 scripts/check_repo.py
+python3 scripts/check_repo.py --with-doctor
+python3 scripts/item.py list
+python3 scripts/item.py snapshot
+python3 scripts/item.py approvals
+{% if use_python %}
+# Python（始终经由 uv run，禁用裸 python）
+uv run ruff check . && uv run pytest
+{% endif %}
+{% if use_go %}
+# Go（零 CGO 单元测试与构建）
+go test -v -count=1 ./...
+CGO_ENABLED=0 go build -o bin/{{ project_slug }} ./cmd/{{ project_slug }}
+{% endif %}
+{% if use_ts_web %}
+# TypeScript / Web（bun 优先）
+bun run build && bun run test
+{% endif %}
+```
+
+## 按需读取（勿全量加载）
+
+{% if use_python %}
+- **Python 开发指南**：[`docs/guides/python.md`](docs/guides/python.md)
+{% endif %}
+{% if use_go %}
+- **Go 开发指南**：[`docs/guides/go.md`](docs/guides/go.md)
+{% endif %}
+{% if use_ts_web %}
+- **TypeScript / Web 开发指南**：[`docs/guides/ts-web.md`](docs/guides/ts-web.md)
+{% endif %}
+{% if use_hybrid_bridge %}
+- **前后端桥接契约**：[`docs/guides/hybrid-bridge.md`](docs/guides/hybrid-bridge.md)
+{% endif %}
+- **事故复盘库（修改相关模块前必读）**：[`docs/postmortem/README.md`](docs/postmortem/README.md)
+- **项目对外名片 / 术语规范 / Bot 接入**：[`PROJECT.yaml`](PROJECT.yaml) · [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) · [`docs/BOT_ONBOARDING.md`](docs/BOT_ONBOARDING.md)
+- **不默认读（冷存档）**：`README.md`、`CHANGELOG.md`、`docs/records/`（仅历史追溯）；进行中的 `ticket=item`（见 `.scratch/ITEM.TEMPLATE.md`）与任务书（见 `.scratch/BRIEF.TEMPLATE.md`）放 `.scratch/<slug>/`。
+
+## 架构红线（项目演进时补充，每条必须对应真实约束）
+
+1. **单一事实源**：核心业务逻辑与数据契约只在一处维护，禁止跨层复制粘贴规则。
+2. **Worktree 与写盘边界**：外部编排宿主管理的工作树生命周期归编排层所有，仓内 Agent **严禁执行 `git worktree prune` 或擅自删除非 `main` 分支**；主干合入与版本知识收尾须遵守写盘互斥。
+3. **强耦合熔断**：地基未锁定、模块强耦合或局部细节频繁推翻上游假设时，禁止强行多层并行，立刻退回单一完整上下文收口。
+
+## 验证合同
+
+1. **机械门禁先过**：任何改动交付前必须通过 `python3 scripts/check_repo.py` 及所选栈的构建与测试；发版、签收清场与零散事项收尾必须跑 `python3 scripts/check_repo.py --with-doctor`。
+2. **独立验收不自判**：高判断力改动或视觉/交互改动须由独立视角对照真实产物与准出契约验收；构建通过不等于完成。
+3. **跨会话/跨层交接落盘**：交接任务书统一写入 `.scratch/<slug>/BRIEF.md`（参考 `.scratch/BRIEF.TEMPLATE.md`），写明目标、准出标准、材料角色与边界，不靠口头转述。

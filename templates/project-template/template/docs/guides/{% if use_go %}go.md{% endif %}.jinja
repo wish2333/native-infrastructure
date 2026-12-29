@@ -1,0 +1,32 @@
+# Go 开发指南（{{ project_name }}）
+
+> 本指南只保留编译器与默认静态检查拦不住的高杠杆架构红线。
+
+## 工具链与命令
+
+```bash
+go test -v -count=1 ./...
+CGO_ENABLED=0 go build -o bin/{{ project_slug }} ./cmd/{{ project_slug }}
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o bin/{{ project_slug }}.exe ./cmd/{{ project_slug }}
+```
+
+## 硬约定与防踩坑清单
+
+1. **`internal/` 单一事实源**：CLI、GUI 或服务入口必须共同调用 `internal/` 核心包，严禁在表现层重复拼装命令或参数校验逻辑。
+2. **无头 CLI 彻底隔离**：执行任何 CLI 子命令时，绝不能初始化图形窗口、GPU 或交互式 UI 子系统。
+3. **Agent-Friendly CLI 契约**：
+   - 业务子命令支持 `--json`，统一返回 `{ok, command, data, error, hints}`；
+   - 退出码固定：`0`（成功）、`1`（运行时错误）、`2`（参数/校验失败）、`3`（缺少外部依赖）；
+   - 提供 `guide --json` 与 `schema` 作为 AI Agent 标准自发现入口。
+4. **零 CGO 跨平台构建**：全程保持 `CGO_ENABLED=0`，进程组与信号控制使用纯标准库 / 延迟加载系统调用，打包脚本使用跨平台 Python 3。
+{% if use_mygo %}
+5. **MyGo 原生 UI 红线**：
+   - 严禁在后台协程直接写 `ui.Signal`，必须经由 `PostUI` 切回 UI 主线程；
+   - 高频进度刷新隔离到单任务信号，禁止触发全局重建；
+   - 双向同步使用 `ui.Watch`，交互按钮禁止包裹在高频 `ui.Dynamic` 内；
+   - macOS 启动参数需过滤 LaunchServices `-psn_*`。
+{% endif %}
+
+## 验收门禁
+
+提交前必过 `go test -v -count=1 ./...`、零 CGO 构建验证与 `python3 scripts/check_repo.py`。

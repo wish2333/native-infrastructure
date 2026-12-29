@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Unified repository gate for {{ project_name }}.
+
+Checks:
+1. AGENTS.md size and line budget (<= 4096 bytes and <= 120 lines).
+2. Universal public boundary (no local home paths or common secret shapes).
+3. Relative markdown links resolve inside the repository root.
+4. Optional `.scratch/` doctor check via `scripts/item.py doctor --json` (--with-doctor).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MAX_AGENTS_BYTES = 4096
+MAX_AGENTS_LINES = 120
+
+LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
+FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
+
+SAFE_HOME_NAMES = r"(?!demo\b|example\b|user\b|yourname\b|alice\b|bob\b)"
+SECRET_PATTERNS = [
+    ("macos-user-path", re.compile("/" + "Users/" + SAFE_HOME_NAMES + r"[A-Za-z0-9._-]+")),
+    ("linux-user-path", re.compile("/" + "home/" + SAFE_HOME_NAMES + r"[A-Za-z0-9._-]+")),
+    ("windows-user-path", re.compile(r"[A-Za-z]:\\" + r"Users\\" + SAFE_HOME_NAMES + r"[A-Za-z0-9._-]+")),
+    ("private-key-header", re.compile("-----BEGIN " + r"[A-Z ]*PRIVATE KEY-----")),
+    ("gh-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b")),
+    ("sk-token", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b")),
+    ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+]
+
+SELF_PATH = "scripts/check_repo.py"
+
+
+def list_files(staged_only: bool) -> list[str]:
+    if staged_only:
+        cmd = ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
+        res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if res.returncode == 0:
+            return [line for line in res.stdout.splitlines() if line]
+    if (ROOT / ".git").exists():
+        res = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0:
+            return [line for line in res.stdout.splitlines() if line]
+    return [
+        str(p.relative_to(ROOT))
+        for p in sorted(ROOT.rglob("*"))
+        if p.is_file() and ".git" not in p.parts
+    ]
+
+
+def check_agents_budget() -> list[str]:
+    agents = ROOT / "AGENTS.md"
+    if not agents.is_file():
+        return ["AGENTS.md missing"]
+    raw = agents.read_bytes()
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    issues: list[str] = []
+    if len(raw) > MAX_AGENTS_BYTES:
+        issues.append(f"AGENTS.md exceeds {MAX_AGENTS_BYTES} bytes ({len(raw)} bytes)")
+    if len(lines) > MAX_AGENTS_LINES:
+        issues.append(f"AGENTS.md exceeds {MAX_AGENTS_LINES} lines ({len(lines)} lines)")
+    return issues
+
+
+def check_item_doctor() -> list[str]:
+    """Read-only `.scratch/` doctor integration; no-op when item.py is absent."""
+    item_script = ROOT / "scripts" / "item.py"
+    if not item_script.is_file():
+        return []
+    res = subprocess.run(
+        [sys.executable, str(item_script), "doctor", "--json"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    payload: object = None
+    try:
+        payload = json.loads(res.stdout)
+    except json.JSONDecodeError:
+        payload = None
+
+    issues: list[str] = []
+    doctor_data: object = None
+    if isinstance(payload, dict):
+        doctor_data = payload.get("data")
+        if isinstance(doctor_data, dict) and isinstance(doctor_data.get("issues"), list):
+            issues.extend(f"item doctor: {msg}" for msg in doctor_data["issues"])
+
+    ok = isinstance(payload, dict) and payload.get("ok") is True
+    if res.returncode != 0 or not ok:
+        if not issues:
+            detail = (res.stdout or res.stderr).strip()
+            suffix = f": {detail}" if detail else ""
+            issues.append(f"item.py doctor failed (rc={res.returncode}){suffix}")
+    return issues
+
+
+def check_files(rel_files: list[str]) -> list[str]:
+    issues: list[str] = []
+    root_resolved = ROOT.resolve()
+    for rel in rel_files:
+        fp = ROOT / rel
+        if not fp.is_file():
+            continue
+        try:
+            text = fp.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+
+        if rel != SELF_PATH:
+            for lineno, line in enumerate(text.splitlines(), 1):
+                for label, pattern in SECRET_PATTERNS:
+                    if pattern.search(line):
+                        issues.append(f"{rel}:{lineno} [{label}]")
+
+        if rel.endswith(".md"):
+            clean = FENCE_RE.sub("", text)
+            for match in LINK_RE.finditer(clean):
+                target = match.group(1)
+                if target.startswith(("http://", "https://", "mailto:", "<", "{", "$")):
+                    continue
+                resolved = (fp.parent / target).resolve()
+                try:
+                    resolved.relative_to(root_resolved)
+                except ValueError:
+                    issues.append(f"{rel}: link escapes repo root -> {target}")
+                    continue
+                if not resolved.exists():
+                    issues.append(f"{rel}: broken relative link -> {target}")
+    return issues
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run repository hygiene and boundary gates.")
+    parser.add_argument("--staged", action="store_true", help="Scan staged files only.")
+    parser.add_argument(
+        "--with-doctor",
+        action="store_true",
+        help="Also run read-only `scripts/item.py doctor --json` and merge .scratch/ issues.",
+    )
+    args = parser.parse_args()
+
+    issues = check_agents_budget()
+    rel_files = list_files(args.staged)
+    issues.extend(check_files(rel_files))
+    if args.with_doctor:
+        issues.extend(check_item_doctor())
+
+    if issues:
+        print(f"FAIL: {len(issues)} issue(s) found:")
+        for item in issues:
+            print(f"  - {item}")
+        return 1
+
+    print(f"PASS: checked AGENTS.md budget and {len(rel_files)} file(s) — 0 issues.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
