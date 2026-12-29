@@ -23,7 +23,7 @@ origin: original
 | `Dispatch` | 派发记录（UI 混称派遣/调度/已派发） | 单次受监督工作者的派发实例（`dispatch:<id>`、`worker-show`/`worker-stop`）；与通用模板的「5 项派发首段（派发契约）」无关 |
 | `Run` | 编排批次（通用 UI 称“运行”） | 编排命名空间与 home inbox（`orca orchestration run-create/run-current/run-list`）；首次 `worker-start --spec` 自动建立 |
 | `Worker` | **工作者**（个别横幅称“工作智能体”） | 经 `orca orchestration worker-start` 启动的独立受监督工作者，对应一条 `Dispatch` |
-| `subagent` | **子智能体**（`child agents` 同译） | 当前 Agent 运行时会话内拉起的子智能体，与 Orca 工作者（Worker）是两条正交轴 |
+| `subagent` | **子智能体**（`child agents` 同译） | 当前 Agent 运行时会话内拉起的子智能体；仅用于极轻局部检索，不替代第 1 档轻量工作者（Worker） |
 | `--spec` / `--spec-file` | CLI 标志（无中文） | 派发工作者/任务时的完整自包含任务书，**对应项目仓 `.scratch/<slug>/BRIEF.md`，而不是规格文档 `spec.md`** |
 | `Worktree` / `Workspace` | **工作树** / **工作区** | Git 分支目录为工作树；Orca 工作区同时涵盖 Git 工作树与文件夹工作区（`folder:<id>`） |
 | `Project` / `Repo` | **项目** / **仓库** | `orca project` 是可含多仓的持久项目；`orca repo add` 登记单个代码仓（对应项目仓 `PROJECT.yaml`） |
@@ -79,7 +79,7 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 | `MEMORY.md` | `<bot-home>/MEMORY.md` | 由 Orca 托管，**不要整文件覆盖**；新增条目在第 4 步让 Bot 写入（或按 `orca bot memory --help` 维护），每行一条、带 `YYYY-MM-DD`、维持 ≤ 3 KB、零密钥；删改单行必须用 `orca bot memory forget --fact '<该行原文>'`，直接手改会在回合结束后被还原；外部 Agent 的跨 Bot 结论优先发代理消息或写 `memory/<topic>.md`，禁止无检索直接追加 |
 | `memory/orchestration.md` | `<bot-home>/memory/orchestration.md` | 按模板原样保留（包含通用角色分层、5 项派发首段、子智能体边界与第 4 关清场流程），须与模板 SHA-256 精确一致，勿手改同步副本 |
 | `memory/project-overview.md` | `<bot-home>/memory/<project-slug>-overview.md` | 慢变定位卡模板（硬预算 **≤ 50 行 / 2.5 KB**）；可先拷入 `<bot-home>/memory/project-overview.md` 供第 4 步参照，生成 `<project-slug>-overview.md` 后删除占位模板；只写慢变事实与负约束，动态现状用 `item.py snapshot` 现场探测，严禁手抄 |
-| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（轻量执行档 / 中档子智能体与失败重试档 / 重模型升级档）的 Agent 运行时映射与 Orca 派发命令（见下方小节） |
+| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（轻量执行档 / 失败重试与防继承中档 / 重模型升级档）的 Agent 运行时映射与 Orca 派发命令（见下方小节） |
 | `agent-card.yaml` | `<bot-home>/agent-card.yaml` | 填写 `id`、`name`、`mission` 与 `project_manifest`（指向项目仓 `PROJECT.yaml`）；Orca 不生成此文件；指针过期属于自主可逆维护，直接同步并在回复末带过 |
 | `TERMINOLOGY.md` | `<bot-home>/TERMINOLOGY.md` | 按模板保留 |
 | `protocol/` | `<bot-home>/protocol/` | Orca 已有原生代理消息/移交（`mail` / `handoff`），仅在确需跨宿主本地文件信封时再复制 |
@@ -93,29 +93,32 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
   - 询问另一只 Bot：`orca orchestration send --to 'bot:<name>' --type question --subject '<主题>' --body '<内容>'`
   - 移交工作给另一只 Bot：`orca orchestration send --to 'bot:<name>' --type handoff --subject '<主题>' --body '<内容>'`
   - 回复消息：`orca orchestration reply --id <msg_id> --body '<答复>'`；查收信箱：`orca orchestration check`
-  - 跨 Bot 事实边界：每个 Bot 只维护自己管辖域的慢变事实，不得抄写其他 Bot 管辖域的动态状态；横向 Bot 完成影响某项目仓的外部变更后，向对应 Owner Bot 发单行事实同步。
+  - 不要用 `orca orchestration send --to bot:<name> --type handoff` 群发配置同步或纯状态通知（`handoff` 会唤醒对方 Bot 空跑）；只有需要另一只 Bot 真正接手执行任务时才发 `handoff`。
+  - 跨 Bot 事实边界：每个 Bot 只维护自己管辖域的慢变事实，不得抄写其他 Bot 管辖域的动态状态；横向 Bot 完成影响某项目仓的外部变更后，仅在需要对应 Owner Bot 知晓跨仓变更或接手行动时按宿主适配层边界同步，不向无关 Bot 群发唤醒消息。
 - **派发工作者与关联事项**：
+  - 立项触发口径：涉及仓库改动、专项调查、多步交付或需 owner 拍板的事项，先 `orca bot item add` 立项再 `worker-start --item <n>`；纯问答或单条只读命令不建 Item。
   - 启动工作者：`orca orchestration worker-start --worktree <selector|new-child> [--repo <selector>] --agent <agent> [--model <id>] [--item <n>] --task-title '<角色·标题>' --spec-file <BRIEF路径>`
   - 关联已有派发记录或 PR 到事项：`orca bot item link <n> dispatch:<id>`
   - 续跑或停机：`orca orchestration send --to 'dispatch:<id>' --subject '<主题>' --body '<指令>'`、`orca orchestration worker-stop --dispatch <id>`
 
 ### 补写本机分级下沉映射（`<bot-home>/memory/host-runtime.md`）
 
-先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机双轴三级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型：
+先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型：
 
 ```markdown
-# Orca 本机 Agent 运行时与双轴分级下沉映射
+# Orca 本机 Agent 运行时与三级分级下沉映射
 
 | 算力档位 | 适用角色 / 场景 | 本机 Agent 运行时 / Model | 工作树策略 |
 |---|---|---|---|
-| **第 1 档 · 轻量执行档（工作者默认首选）** | 所有方案/清单已明确的工作者（Worker）派发：`执行·<任务>`、`轻量执行·<事项>`、`盲审·<对象>`（含功能实现、按单返修、合并归档、门禁、实测与盲审） | `<填写本机轻量 Agent 运行时与默认模型>` | 写盘/实现/归档/带构建副作用的盲审走隔离工作树；纯只读门禁核验加只读红线即可，事后核对 `git status` 干净 |
-| **第 2 档 · 中档子智能体与失败重试档** | ① 当前 Agent 运行时内子智能体（`subagent`）并行调研/多文件核验的默认模型；② **仅在第 1 档实跑失败/卡住 1 次后**的工作者（Worker）失败重试档 | `<填写会话内 subagent 默认中档模型；第 1 档失败重试时再用于 Worker>` | 常规仅在当前会话内以 `subagent` 运行；不得与第 1 档并列作为常规工作者入口 |
+| **第 1 档 · 轻量执行档（工作者默认首选）** | 所有方案/清单已明确的工作者（Worker）派发：`执行·<任务>`、`轻量执行·<事项>`、`盲审·<对象>`（含功能实现、按单返修、合并归档、门禁、实测、多文件盘点、批量核验与盲审） | `<填写本机轻量 Agent 运行时与默认模型>` | 写盘/实现/归档/带构建副作用的盲审走隔离工作树；纯只读门禁核验加只读红线即可，事后核对 `git status` 干净 |
+| **第 2 档 · 失败重试与防继承中档** | ① **仅在第 1 档实跑失败/卡住/打回 1 次后**的工作者（Worker）失败重试档；② 重模型宿主内极轻局部检索偶用 `subagent` 时的防继承中档（不替代第 1 档工作者） | `<填写第 1 档失败重试时用于工作者（Worker）的中档模型；以及重模型宿主内 subagent 的中档模型>` | 失败重试用隔离工作树；`subagent` 仅当前会话内极轻局部检索偶用，不得与第 1 档并列作为常规工作者入口 |
 | **第 3 档 · 重模型档（无样板原创 / 高难监工升级）** | 无样板 0→1 原创打样（`主责·<模块>`）、复杂架构终审、长驻直连审阅、系统性根因排查（`监工·<专项>`），或第 2 档重试仍失败的难题 | `<填写本机高难重模型 Agent 运行时与 model>` | 主责/监工只读调研可共享；涉及改码或打样写盘走隔离工作树 |
 
 ## 派发硬规则
-- **工作者（Worker）轴**：`执行·` / `轻量执行·` / `盲审·` **一律先派第 1 档轻量工作者**；仅满足「① 第 1 档已实跑失败/卡住（先升第 2 档重试，仍不行再升第 3 档）」或「② 无样板 0→1 原创打样 / 监工 / 宿主独占能力」时才可跳过第 1 档，并在派发首段写明命中的硬条件（禁止以“稍有难度”跳过第 1 档）。
-- **会话内子智能体（`subagent`）轴**：在当前 Agent 运行时内拉起 `subagent` 时，默认显式指定第 2 档中档模型（禁止默认继承重模型）；确有高难局部推理才显式升第 3 档。
-- 派发正文首段必须按 `memory/orchestration.md` 填齐 5 项派发首段（角色、读写与工作树边界、必读入口、`subagent` 授权、准出与回传），并通过 `--spec-file` 传入任务书（`BRIEF.md`，非 `spec.md`）。
+- **工作者（Worker）**：`执行·` / `轻量执行·` / `盲审·` **一律先派第 1 档轻量工作者（Worker）**；仅满足「① 第 1 档已实跑失败/卡住/打回 1 次（先升第 2 档重试，仍不行再升第 3 档）」或「② 无样板 0→1 原创打样 / 监工 / 宿主独占能力」时才可跳过第 1 档，并在派发首段写明命中的硬条件（禁止以“稍有难度”跳过第 1 档）。
+- **大块盘点/核验**：需要大块并行盘点、批量核验、采图或分片取证时，派第 1 档轻量工作者（Worker），或经任务书明确授权启动第 1 档轻量 helper 工作者（Worker）。
+- **会话内子智能体（`subagent`）**：重模型宿主下仅极轻局部检索偶用，且须显式选中档防继承重模型（禁止默认继承重模型），不替代第 1 档工作者（Worker）；轻量宿主自身已是轻量档，内部按需自用。
+- 派发正文首段必须按 `memory/orchestration.md` 填齐 5 项派发首段（角色、读写与工作树边界、必读入口、并行助手与子智能体边界、准出与回传），并通过 `--spec-file` 传入任务书（`BRIEF.md`，非 `spec.md`）。
 
 ## 可选本机外部通道（按需填写，无则省略）
 - 若本机启用了桌面端对话桥、高分生图等外部通道，只在此登记简短指针（适用场景、队列并发/串行边界、是否回读与已知限制），完整操作手册集中放本机私有文档单一事实源，不在多只 Bot 重复复制，也不写入公开模板。
