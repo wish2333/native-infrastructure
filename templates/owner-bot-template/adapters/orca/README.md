@@ -20,10 +20,10 @@ origin: original
 |---|---|---|
 | `Item` | **事项** | Bot 面向 owner 的交付/决策条目（`orca bot item add/set/link/list/show/done/cancel`）；**不同于**项目仓 `.scratch/<slug>/` 本地工作包 |
 | `Task` | **任务** | 编排层执行单元（`orca orchestration task-create/task-list/task-update`），归属某个 Run，可带 `--deps/--parent` |
-| `Dispatch` | 派发记录（UI 混称派遣/调度/已派发） | 单次受监督工作者的派发实例（`dispatch:<id>`、`worker-show`/`worker-stop`）；与通用模板的「5 项派发首段（派发契约）」无关 |
+| `Dispatch` | 派发记录（UI 混称派遣/调度/已派发） | 单次受监督工作者的派发实例（`dispatch:<id>`、`worker-show`/`worker-stop`）；与通用模板的「4 项派发首段（派发契约）」无关 |
 | `Run` | 编排批次（通用 UI 称“运行”） | 编排命名空间与 home inbox（`orca orchestration run-create/run-current/run-list`）；首次 `worker-start --spec` 自动建立 |
 | `Worker` | **工作者**（个别横幅称“工作智能体”） | 经 `orca orchestration worker-start` 启动的独立受监督工作者，对应一条 `Dispatch` |
-| `subagent` | **子智能体**（`child agents` 同译） | 当前 Agent 运行时会话内拉起的子智能体；仅用于极轻局部检索，不替代第 1 档轻量工作者（Worker） |
+| `subagent` | **子智能体**（`child agents` 同译） | 当前 Agent 运行时会话内拉起的子智能体；仅用于极轻局部检索，重模型宿主须显式选中档防继承，不替代第 1 档轻量工作者（Worker） |
 | `--spec` / `--spec-file` | CLI 标志（无中文） | 派发工作者/任务时的完整自包含任务书，**对应项目仓 `.scratch/<slug>/BRIEF.md`，而不是规格文档 `spec.md`** |
 | `Worktree` / `Workspace` | **工作树** / **工作区** | Git 分支目录为工作树；Orca 工作区同时涵盖 Git 工作树与文件夹工作区（`folder:<id>`） |
 | `Project` / `Repo` | **项目** / **仓库** | `orca project` 是可含多仓的持久项目；`orca repo add` 登记单个代码仓（对应项目仓 `PROJECT.yaml`） |
@@ -77,48 +77,56 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 |---|---|---|
 | `SOUL.md` | `<bot-home>/SOUL.md` | 保留第 2 步 `--purpose` 写入的首段（`orca bot list` 会展示第一段用途）；复制模板时**去掉顶部 `origin: original` frontmatter**，将正文合并到首段之后，替换 `<Owner 名称>`、`<目标项目或业务领域>`、`<PROJECT.yaml 路径或业务仓库/目录路径>` 等占位字段，并保留自主可逆维护白名单与跨 Bot 事实边界 |
 | `MEMORY.md` | `<bot-home>/MEMORY.md` | 由 Orca 托管，**不要整文件覆盖**；新增条目在第 4 步让 Bot 写入（或按 `orca bot memory --help` 维护），每行一条、带 `YYYY-MM-DD`、维持 ≤ 3 KB、零密钥；删改单行必须用 `orca bot memory forget --fact '<该行原文>'`，直接手改会在回合结束后被还原；外部 Agent 的跨 Bot 结论优先发代理消息或写 `memory/<topic>.md`，禁止无检索直接追加 |
-| `memory/orchestration.md` | `<bot-home>/memory/orchestration.md` | 按模板原样保留（包含通用角色分层、5 项派发首段、子智能体边界与第 4 关清场流程），须与模板 SHA-256 精确一致，勿手改同步副本 |
+| `memory/orchestration.md` | `<bot-home>/memory/orchestration.md` | 按模板原样保留（包含通用角色分层、三级分级下沉、4 项派发首段与第 4 关清场流程；宿主专有防呆见下节），须与模板 SHA-256 精确一致，勿手改同步副本 |
 | `memory/project-overview.md` | `<bot-home>/memory/<project-slug>-overview.md` | 慢变定位卡模板（硬预算 **≤ 50 行 / 2.5 KB**）；可先拷入 `<bot-home>/memory/project-overview.md` 供第 4 步参照，生成 `<project-slug>-overview.md` 后删除占位模板；只写慢变事实与负约束，动态现状用 `item.py snapshot` 现场探测，严禁手抄 |
-| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（轻量执行档 / 失败重试与防继承中档 / 重模型升级档）的 Agent 运行时映射与 Orca 派发命令（见下方小节） |
+| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（第 1 档轻量档 / 第 2 档失败重试 / 第 3 档重模型）的 Agent 运行时映射、4 项派发首段与 5 条宿主防呆口径（见下方小节） |
 | `agent-card.yaml` | `<bot-home>/agent-card.yaml` | 填写 `id`、`name`、`mission` 与 `project_manifest`（指向项目仓 `PROJECT.yaml`）；Orca 不生成此文件；指针过期属于自主可逆维护，直接同步并在回复末带过 |
 | `TERMINOLOGY.md` | `<bot-home>/TERMINOLOGY.md` | 按模板保留 |
 | `protocol/` | `<bot-home>/protocol/` | Orca 已有原生代理消息/移交（`mail` / `handoff`），仅在确需跨宿主本地文件信封时再复制 |
 | — | `<bot-home>/AGENTS.md`、`CLAUDE.md`、`bot.json` | 由 Orca 生成和维护，不要手改 |
 
-### 记忆维护、跨 Bot 代理消息与派发命令（Orca 专有）
+## Orca 宿主专有边界与代际防呆
 
-- **记忆删改**：删除或替换 `MEMORY.md` 旧条目一律先运行 `orca bot memory forget --fact '<该行原文>'`（单引号包裹，单引号本身写为 `'\''`），再写入新事实；禁止直接手改文件，否则 Orca 会在回合结束后还原。保持每行一条、带 `YYYY-MM-DD`、**≤ 3 KB**。
-- **自主可逆维护白名单**：修正本 Bot Home 笔记里确凿过期的客观事实、用 `orca bot memory forget` 清理过期/重复/断链条目、同步 `agent-card.yaml` 指针，属于可逆内部维护，必须直接落地并在回复末一句带过，不得反问人类。
-- **跨 Bot 代理消息与移交**：
-  - 询问另一只 Bot：`orca orchestration send --to 'bot:<name>' --type question --subject '<主题>' --body '<内容>'`
-  - 移交工作给另一只 Bot：`orca orchestration send --to 'bot:<name>' --type handoff --subject '<主题>' --body '<内容>'`
-  - 回复消息：`orca orchestration reply --id <msg_id> --body '<答复>'`；查收信箱：`orca orchestration check`
-  - 不要用 `orca orchestration send --to bot:<name> --type handoff` 群发配置同步或纯状态通知（`handoff` 会唤醒对方 Bot 空跑）；只有需要另一只 Bot 真正接手执行任务时才发 `handoff`。
-  - 跨 Bot 事实边界：每个 Bot 只维护自己管辖域的慢变事实，不得抄写其他 Bot 管辖域的动态状态；横向 Bot 完成影响某项目仓的外部变更后，仅在需要对应 Owner Bot 知晓跨仓变更或接手行动时按宿主适配层边界同步，不向无关 Bot 群发唤醒消息。
-- **派发工作者与关联事项**：
-  - 立项触发口径：涉及仓库改动、专项调查、多步交付或需 owner 拍板的事项，先 `orca bot item add` 立项再 `worker-start --item <n>`；纯问答或单条只读命令不建 Item。
-  - 启动工作者：`orca orchestration worker-start --worktree <selector|new-child> [--repo <selector>] --agent <agent> [--model <id>] [--item <n>] --task-title '<角色·标题>' --spec-file <BRIEF路径>`
-  - 关联已有派发记录或 PR 到事项：`orca bot item link <n> dispatch:<id>`
-  - 续跑或停机：`orca orchestration send --to 'dispatch:<id>' --subject '<主题>' --body '<指令>'`、`orca orchestration worker-stop --dispatch <id>`
+以下机制仅存在于 Orca 宿主，通用模板（`SOUL.md`、`memory/orchestration.md`）不承载；通用规则以 [`../../README.md`](../../README.md) 与 `<bot-home>/memory/orchestration.md` 为准。
+
+1. **记忆防还原**：删改 `MEMORY.md` 旧条目必须先执行 `orca bot memory forget --fact '<原文>'`（单引号包裹，单引号本身写为 `'\''`），再写入新事实；直接手改会在回合结束后被 Orca 还原。保持每行一条、带 `YYYY-MM-DD`、**≤ 3 KB**；`SOUL.md` 的自主可逆维护白名单在本宿主下同样以该命令落地。
+2. **立项触发口径**：涉及仓库改动、专项调查、多步交付或需 owner 拍板的事项，先 `orca bot item add` 立项再 `orca orchestration worker-start --item <n>`；纯问答或单条只读命令不建 Item。
+3. **跨 Bot `handoff` 防唤醒**：不要用 `orca orchestration send --to 'bot:<name>' --type handoff` 群发配置同步或纯状态通知（`handoff` 会唤醒对方 Bot 空跑）；只有需要另一只 Bot 真正接手执行任务时才发 `handoff`。询问用 `--type question`，回复用 `orca orchestration reply --id <msg_id> --body '<答复>'`，查收用 `orca orchestration check`。
+4. **模型刹车力与权限半径匹配**：直接持有主仓库、远端仓库或外部部署写权限的主控 Bot，固定使用强模型运行时；轻量快模型仅承担隔离工作树内的窄边界工作者（Worker）。本机实际档位映射写入 `<bot-home>/memory/host-runtime.md`，不硬编码进公开模板。
+5. **并行助手与 `subagent` 防继承护栏**：大块多文件盘点、批量核验、采图或分片取证，派第 1 档轻量工作者（或在任务书正文显式授权主责/监工启动第 1 档轻量 helper 工作者）；重模型宿主内仅极轻单轮局部检索偶用 `subagent`，且必须显式指定中档模型、禁止默认继承重模型，不替代第 1 档工作者；轻量宿主自身已是轻量档，内部按需自用。
+
+### 常用 Orca 派发命令
+
+- 启动工作者：`orca orchestration worker-start --worktree <selector|new-child> [--repo <selector>] --agent <agent> [--model <id>] [--item <n>] --task-title '<角色·标题>' --spec-file <BRIEF路径>`
+- 关联已有派发记录或 PR 到事项：`orca bot item link <n> dispatch:<id>`
+- 续跑或停机：`orca orchestration send --to 'dispatch:<id>' --subject '<主题>' --body '<指令>'`、`orca orchestration worker-stop --dispatch <id>`
+- 跨 Bot 询问：`orca orchestration send --to 'bot:<name>' --type question --subject '<主题>' --body '<内容>'`
 
 ### 补写本机分级下沉映射（`<bot-home>/memory/host-runtime.md`）
 
-先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型：
+先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型；示例模板如下（同步收口 4 项派发首段与上述 5 条宿主防呆）：
 
 ```markdown
 # Orca 本机 Agent 运行时与三级分级下沉映射
 
 | 算力档位 | 适用角色 / 场景 | 本机 Agent 运行时 / Model | 工作树策略 |
 |---|---|---|---|
-| **第 1 档 · 轻量执行档（工作者默认首选）** | 所有方案/清单已明确的工作者（Worker）派发：`执行·<任务>`、`轻量执行·<事项>`、`盲审·<对象>`（含功能实现、按单返修、合并归档、门禁、实测、多文件盘点、批量核验与盲审） | `<填写本机轻量 Agent 运行时与默认模型>` | 写盘/实现/归档/带构建副作用的盲审走隔离工作树；纯只读门禁核验加只读红线即可，事后核对 `git status` 干净 |
-| **第 2 档 · 失败重试与防继承中档** | ① **仅在第 1 档实跑失败/卡住/打回 1 次后**的工作者（Worker）失败重试档；② 重模型宿主内极轻局部检索偶用 `subagent` 时的防继承中档（不替代第 1 档工作者） | `<填写第 1 档失败重试时用于工作者（Worker）的中档模型；以及重模型宿主内 subagent 的中档模型>` | 失败重试用隔离工作树；`subagent` 仅当前会话内极轻局部检索偶用，不得与第 1 档并列作为常规工作者入口 |
-| **第 3 档 · 重模型档（无样板原创 / 高难监工升级）** | 无样板 0→1 原创打样（`主责·<模块>`）、复杂架构终审、长驻直连审阅、系统性根因排查（`监工·<专项>`），或第 2 档重试仍失败的难题 | `<填写本机高难重模型 Agent 运行时与 model>` | 主责/监工只读调研可共享；涉及改码或打样写盘走隔离工作树 |
+| **第 1 档 · 轻量档（默认首选）** | 方案、契约或返修清单已明确的所有工作者派发：`执行·<任务>`、`轻量执行·<事项>`、`盲审·<对象>`（功能实现、按单返修、合并归档、门禁、实测、多文件盘点、批量核验与盲审） | `<填写本机轻量 Agent 运行时与默认模型>` | 写盘/实现/归档/带构建副作用走隔离工作树；纯只读门禁核验加只读红线并核对 `git status` 干净 |
+| **第 2 档 · 中档（失败重试）** | 仅在第 1 档实跑失败、卡住或打回 1 次后凭具体失败证据升级重试；不与第 1 档并列作常规入口 | `<填写第 1 档失败重试用的中档模型>` | 失败重试用隔离工作树 |
+| **第 3 档 · 重模型档（无样板原创 / 监工升级）** | 无已认可样板的 0→1 原创打样（`主责·<模块>`）、复杂架构终审、长驻直连审阅、系统性根因排查（`监工·<专项>`），或第 2 档重试仍失败的难题 | `<填写本机高难重模型 Agent 运行时与 model>` | 主责/监工只读调研可共享；涉及改码或打样写盘走隔离工作树 |
 
 ## 派发硬规则
-- **工作者（Worker）**：`执行·` / `轻量执行·` / `盲审·` **一律先派第 1 档轻量工作者（Worker）**；仅满足「① 第 1 档已实跑失败/卡住/打回 1 次（先升第 2 档重试，仍不行再升第 3 档）」或「② 无样板 0→1 原创打样 / 监工 / 宿主独占能力」时才可跳过第 1 档，并在派发首段写明命中的硬条件（禁止以“稍有难度”跳过第 1 档）。
-- **大块盘点/核验**：需要大块并行盘点、批量核验、采图或分片取证时，派第 1 档轻量工作者（Worker），或经任务书明确授权启动第 1 档轻量 helper 工作者（Worker）。
-- **会话内子智能体（`subagent`）**：重模型宿主下仅极轻局部检索偶用，且须显式选中档防继承重模型（禁止默认继承重模型），不替代第 1 档工作者（Worker）；轻量宿主自身已是轻量档，内部按需自用。
-- 派发正文首段必须按 `memory/orchestration.md` 填齐 5 项派发首段（角色、读写与工作树边界、必读入口、并行助手与子智能体边界、准出与回传），并通过 `--spec-file` 传入任务书（`BRIEF.md`，非 `spec.md`）。
+- **4 项派发首段**：派发正文首段必须按 `memory/orchestration.md` 填齐角色身份前缀、读写与工作树边界、必读入口、准出与回传 4 项，并通过 `--spec-file` 传入任务书（`BRIEF.md`，非 `spec.md`）。
+- **跳过第 1 档的唯二硬条件**：① 第 1 档已实跑失败/卡住/打回 1 次（先升第 2 档重试，仍不行再升第 3 档）；② 无样板 0→1 原创打样 / 监工 / 高档宿主独占能力。命中须在派发首段写明依据（禁止以“稍有难度”跳过第 1 档）。
+- **大块盘点/核验**：派第 1 档轻量工作者（Worker），或经任务书正文显式授权启动第 1 档轻量 helper 工作者（Worker）。
+- **模型刹车力与权限半径匹配**：持有主仓库、远端仓库或外部部署写权限的主控 Bot 固定使用强模型运行时；轻量快模型只承担隔离工作树内的窄边界工作者（Worker）。
+
+## 宿主防呆（Orca 专有）
+1. **记忆防还原**：删改 `MEMORY.md` 先 `orca bot memory forget --fact '<原文>'`，否则回合结束会被还原。
+2. **立项触发口径**：仓库改动、专项调查、多步交付或需 owner 拍板，先 `orca bot item add` 再 `worker-start --item <n>`；纯问答或单条只读命令不建 Item。
+3. **跨 Bot `handoff` 防唤醒**：不群发 `handoff` 同步配置或状态；只有需对方真正接手任务时才发 `handoff`。
+4. **模型刹车力与权限半径匹配**：持有主仓库、远端仓库或外部部署写权限的主控 Bot 固定用强模型运行时；轻量快模型只承担隔离工作树内的窄边界工作者。
+5. **并行助手与 `subagent` 防继承护栏**：大块盘点/核验/采图/分片取证派第 1 档轻量工作者（或任务书正文显式授权第 1 档轻量 helper 工作者）；重模型宿主内仅极轻单轮局部检索偶用 `subagent`，须显式指定中档模型、禁止默认继承重模型；轻量宿主内部按需自用。
 
 ## 可选本机外部通道（按需填写，无则省略）
 - 若本机启用了桌面端对话桥、高分生图等外部通道，只在此登记简短指针（适用场景、队列并发/串行边界、是否回读与已知限制），完整操作手册集中放本机私有文档单一事实源，不在多只 Bot 重复复制，也不写入公开模板。
@@ -141,7 +149,7 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 2. 在项目仓根目录运行 python3 <project-repo>/scripts/check_repo.py --with-doctor、python3 <project-repo>/scripts/item.py snapshot --json 和 python3 <project-repo>/scripts/item.py intake --json。
 3. 按项目真实情况在你的 Bot Home 生成 memory/<project-slug>-overview.md 慢变定位卡（≤ 50 行 / 2.5 KB；覆盖仓库路径与 PROJECT.yaml 指针、项目定位与核心体验底线、非标准约定与反直觉踩坑负约束、跨 Bot 管辖分工指针、长期保留意图、现行文档与验证入口；不要手抄当前版本、提交或门禁数字等动态快照；如存在占位模板 memory/project-overview.md 生成后请删除）。
 4. 在 MEMORY.md 写入带今日日期的项目索引（指向该定位卡），以及验证命令、公开边界、工作树红线和派发规则入口（memory/orchestration.md、memory/host-runtime.md），维持 ≤ 3 KB。
-5. 完成后向我汇报：item.py snapshot --json 的当前状态摘要、门禁命令与结果、慢变定位卡要点、是否有未归档的 .scratch/ 本地工作包待验收，以及后续派发时的三级分级下沉档位与 5 项派发首段（派发契约）。
+5. 完成后向我汇报：item.py snapshot --json 的当前状态摘要、门禁命令与结果、慢变定位卡要点、是否有未归档的 .scratch/ 本地工作包待验收，以及后续派发时的三级分级下沉档位与 4 项派发首段（派发契约）。
 ```
 
 ## 第 5 步：验收
@@ -157,7 +165,7 @@ python3 scripts/audit_orca_bots.py --bot <bot-name>
 - 新建 Bot 的对话能正常响应，并只读跑通项目门禁。
 - `python3 scripts/audit_orca_bots.py --bot <bot-name>` 退出码为 0：`MEMORY.md` 在 3 KB 内且无重复/断链，`SOUL.md` 无 `origin: original` 残留与未替换占位符，`memory/orchestration.md` 与模板 SHA-256 一致，基础文件与 `agent-card.yaml` 的 `project_manifest` 指针存在，慢变定位卡 ≤ 50 行 / 2.5 KB 且无断链。
 - `<bot-home>/memory/<project-slug>-overview.md` 已生成为慢变定位卡（≤ 50 行 / 2.5 KB，无残留 `project-overview.md` 占位模板），`<bot-home>/memory/host-runtime.md` 已按本机可用模型填好三级分级下沉映射，`MEMORY.md` 有对应索引与派发规则入口且 ≤ 3 KB。
-- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、5 项派发首段与子智能体（`subagent`）选用边界，核对与仓库实际输出及规范一致。
+- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、4 项派发首段与 5 条宿主防呆口径（见「Orca 宿主专有边界与代际防呆」），核对与仓库实际输出及规范一致。
 - 项目仓 `git status` 干净，说明 Bot 没有直接改仓内文件。
 
 需要调整默认 agent/model/effort 时：
@@ -171,7 +179,7 @@ orca bot set --bot <bot-name> --agent <agent> --model <id> --effort <level>
 - **`Run this from a bot's chat.`**：`orca bot create` 只能在已有 Bot 的对话里运行。
 - **字段或参数变化**：以当前安装版本的 `orca bot create --help` 为准。
 - **`--worktree` 填裸路径不生效**：需使用合法选择器（`path:<绝对路径>`、`name:<名称>`、`id:<repo-id>::<path>`、`identity:<identity>`、`folder:<id>`、`branch:<分支>`、`issue:<编号>`、`active`/`current`）。
-- **误把 `spec.md` 直接传给 `--spec-file`**：Orca 的 `--spec / --spec-file` 接收的是包含 5 项派发首段、边界与验收证据的单次派发任务书（`BRIEF.md`），而不是需求/接口规格文档（`spec.md`）；应在 `BRIEF.md` 中引用 `spec.md`。
+- **误把 `spec.md` 直接传给 `--spec-file`**：Orca 的 `--spec / --spec-file` 接收的是包含 4 项派发首段、边界与验收证据的单次派发任务书（`BRIEF.md`），而不是需求/接口规格文档（`spec.md`）；应在 `BRIEF.md` 中引用 `spec.md`。
 - **误改了 `AGENTS.md`/`CLAUDE.md`/`bot.json`**：Orca 会覆盖这些文件，规则写到 `SOUL.md`、`MEMORY.md` 或 `memory/` 下。
 - **直接手改 `MEMORY.md` 后被还原**：删改旧条目必须使用 `orca bot memory forget --fact '<该行原文>'`，再写入新事实；不要绕过宿主直接改文件。
 - **`audit_orca_bots.py` 报 `orchestration.md` 与模板不一致**：从模板原样重新复制该文件，不要手改同步副本。
