@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""cycle_audit 与 refresh_archive 的 stdlib 回归单测。
+"""cycle_audit、refresh_archive 与 extra_export 的 stdlib 回归单测。
 
 覆盖历史窗口误判、--since-last-cycle 水位、unnormalized 桶、空回复判定、
-单文件非 Turn 标准化与 --move-raw-to，以及刷新末尾手工变动提示。
+单文件非 Turn 标准化与 --move-raw-to、刷新末尾手工变动提示，以及 upsert
+按原始字节比较以避免换行符翻译造成的重复更新。
 """
 
 from __future__ import annotations
@@ -256,6 +257,99 @@ class RefreshNoticeTests(unittest.TestCase):
             self.assertIn("Notice: 3 manual/unnormalized file(s) detected since last cycle:", output)
             self.assertIn("manual-chats/plan.md", output)
             self.assertNotIn("dsh/20261229_auto.md", output)
+
+
+def _resolve_upstream_src() -> Path | None:
+    direct = os.environ.get("AI_SESSION_EXPORT_SRC", "")
+    if direct and (Path(direct) / "ai_session_export").is_dir():
+        return Path(direct).resolve()
+    export_dir = os.environ.get("AI_SESSION_EXPORT_DIR", "")
+    if export_dir and (Path(export_dir) / "src" / "ai_session_export").is_dir():
+        return (Path(export_dir) / "src").resolve()
+    candidates: list[Path] = []
+    try:
+        _, _, default_upstream = refresh_archive._load_defaults(None)
+        candidates.append(default_upstream / "src")
+    except Exception:
+        pass
+    res = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=str(SCRIPT_DIR),
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        common_dir = Path(res.stdout.strip())
+        if not common_dir.is_absolute():
+            common_dir = SCRIPT_DIR.parent.parent / common_dir
+        main_root = common_dir.resolve().parent
+        candidates.append(main_root / ".local" / "upstream" / "ai_session_export" / "src")
+    for candidate in candidates:
+        if (candidate / "ai_session_export").is_dir():
+            return candidate.resolve()
+    return None
+
+
+def _load_extra_export():
+    if "extra_export" in sys.modules:
+        return sys.modules["extra_export"]
+    src = _resolve_upstream_src()
+    if src is None:
+        return None
+    saved_argv = sys.argv
+    sys.argv = [saved_argv[0] if saved_argv else "extra_export.py", "--upstream-src", str(src)]
+    try:
+        import extra_export  # noqa: WPS433
+    except SystemExit:
+        return None
+    finally:
+        sys.argv = saved_argv
+    return extra_export
+
+
+class ExtraExportUpsertTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.extra_export = _load_extra_export()
+        if cls.extra_export is None:
+            raise unittest.SkipTest("ai_session_export clone not found")
+
+    def _record(self, content: str):
+        return self.extra_export.SessionRecord(
+            source="hermes",
+            session_id="session-with-cr",
+            title="progress bar",
+            date="2026-11-09",
+            messages=[
+                self.extra_export.MessageTurn(
+                    role="assistant",
+                    content=content,
+                    time_created=1762700000000,
+                )
+            ],
+        )
+
+    def test_upsert_with_carriage_return_unchanged_on_rerun(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "archive"
+            state: dict = {}
+            extras = {"origin": "cli"}
+            record = self._record("downloading 10%\rdownloading 50%\rdownloading 100%")
+            status1 = self.extra_export.upsert(
+                state, output_dir, "s1", record, extras, full=False, dry_run=False
+            )
+            self.assertEqual(status1, "created")
+            written = output_dir / state["s1"]["output_file"]
+            self.assertIn("\r", written.read_bytes().decode("utf-8"))
+            status2 = self.extra_export.upsert(
+                state, output_dir, "s1", record, extras, full=False, dry_run=False
+            )
+            self.assertEqual(status2, "unchanged")
+            changed = self._record("downloading 10%\rdownloading 90%\rdownloading 100%")
+            status3 = self.extra_export.upsert(
+                state, output_dir, "s1", changed, extras, full=False, dry_run=False
+            )
+            self.assertEqual(status3, "updated")
 
 
 def main() -> int:

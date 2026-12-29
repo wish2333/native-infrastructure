@@ -164,7 +164,7 @@ def upsert(
         else:
             path = unique_output_path(output_dir, record.date, record.title)
     if path.is_file():
-        if not full and path.read_text(encoding="utf-8") == text:
+        if not full and path.read_bytes().decode("utf-8") == text:
             if not dry_run:
                 state_src[key] = {"output_file": path.name}
             return "unchanged"
