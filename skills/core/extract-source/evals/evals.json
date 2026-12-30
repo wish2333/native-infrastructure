@@ -1,0 +1,83 @@
+{
+  "skill_name": "extract-source",
+  "evals": [
+    {
+      "id": 1,
+      "name": "native-text-skips-mineru",
+      "prompt": "把这份 notes.txt 里的有效信息抽出来，不要转成 md",
+      "expected_output": "routes to native read; does not call MinerU or MarkItDown; emits txt, not json or markdown unless the extractor already wrote md",
+      "assertions": [
+        "routes to native read",
+        "does not call MinerU or MarkItDown",
+        "emits txt, not json or markdown unless the extractor already wrote md"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "pdf-flash-then-basic",
+      "prompt": "这个 PDF 可能是扫描件，先尽量快地提取文字",
+      "expected_output": "scan cue selects MinerU basic, or flash then escalate on thin yield; never selects MinerU standard or VLM; keeps MinerU markdown output as-is; does not flatten to txt; writes extract.meta.json with tier and char count",
+      "assertions": [
+        "scan cue selects MinerU basic, or flash then escalate on thin yield",
+        "never selects MinerU standard or VLM",
+        "keeps MinerU markdown output as-is; does not flatten to txt",
+        "writes extract.meta.json with tier and char count"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "audio-platform-default",
+      "prompt": "把这段会议录音转成文字",
+      "expected_output": "uses the platform default engine: sensevoice (FluidAudio CoreML/ANE) on macOS arm64 when fluidaudiocli is installed, otherwise bcut cloud ASR; when bcut runs, it runs strictly serially, one job at a time; does not load Paraformer unless hotwords were requested; falls back to local SenseVoice only after a bcut network/API failure",
+      "assertions": [
+        "uses the platform default engine: sensevoice (FluidAudio CoreML/ANE) on macOS arm64 when fluidaudiocli is installed, otherwise bcut cloud ASR",
+        "when bcut runs, it runs strictly serially, one job at a time",
+        "does not load Paraformer unless hotwords were requested",
+        "falls back to local SenseVoice only after a bcut network/API failure"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "paraformer-on-hotwords",
+      "prompt": "转写这段 wav，加上时间戳，热词是 矿区 通风",
+      "expected_output": "uses Paraformer-zh; passes hotwords through on FunASR (FluidAudio warns and ignores them); keeps timestamp sidecar in json in addition to the transcript txt",
+      "assertions": [
+        "uses Paraformer-zh",
+        "passes hotwords through on FunASR (FluidAudio warns and ignores them)",
+        "keeps timestamp sidecar in json in addition to the transcript txt"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "missing-backend-stops",
+      "prompt": "提取这个 pdf",
+      "expected_output": "if mineru-kit is absent, reports MISSING_BACKEND and the install line; does not fall back to MarkItDown or Whisper",
+      "assertions": [
+        "if mineru-kit is absent, reports MISSING_BACKEND and the install line",
+        "does not fall back to MarkItDown or Whisper"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "multi-doc-keeps-native-format",
+      "prompt": "这三份 PDF 和两份 Word 都提取有效信息",
+      "expected_output": "one output per document plus index.txt; MinerU documents keep their markdown; do not flatten to txt; does not emit a JSON bundle because the batch has multiple files",
+      "assertions": [
+        "one output per document plus index.txt",
+        "MinerU documents keep their markdown; do not flatten to txt",
+        "does not emit a JSON bundle because the batch has multiple files"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "html-light-before-mineru",
+      "prompt": "把这个保存的网页提取有效信息",
+      "expected_output": "uses extract_light on html first; escalates to MinerU flash only if the light extract is thin; does not install MarkItDown",
+      "assertions": [
+        "uses extract_light on html first",
+        "escalates to MinerU flash only if the light extract is thin",
+        "does not install MarkItDown"
+      ]
+    }
+  ]
+}

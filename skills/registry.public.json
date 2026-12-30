@@ -544,6 +544,13 @@
       "origin": "original",
       "source": "core",
       "tag": "技能自产"
+    },
+    {
+      "name": "extract-source",
+      "role": "life",
+      "origin": "original",
+      "source": "core",
+      "tag": "生活内容"
     }
   ]
 }
