@@ -1,0 +1,14 @@
+{
+  "skill": "extract-source",
+  "test_cases": [
+    {"input": "把这个 PDF 和录音里的有效信息提取出来", "should_trigger": true},
+    {"input": "扫描件 OCR 一下，不要做成 markdown", "should_trigger": true},
+    {"input": "转写这段音频，热词是项目名", "should_trigger": true},
+    {"input": "用 MinerU flash 再不行就 basic", "should_trigger": true},
+    {"input": "extract the text from this saved webpage and the epub", "should_trigger": true},
+    {"input": "pull the youtube captions from this link", "should_trigger": true},
+    {"input": "把纪要改写成对外报告", "should_trigger": false},
+    {"input": "给这份 Word 改页眉页脚", "should_trigger": false},
+    {"input": "review the PR since main", "should_trigger": false}
+  ]
+}
