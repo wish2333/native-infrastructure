@@ -26,6 +26,11 @@ CGO_ENABLED=0 go build -o bin/{{ project_slug }} ./cmd/{{ project_slug }}
 # TypeScript / Web（bun 优先）
 bun run build && bun run test
 {% endif %}
+{% if use_docker_companion %}
+# Docker 伴生服务（环境对齐与远端受控文件校验；先 dry-run 预演）
+python3 scripts/verify_companion.py --check-env
+python3 scripts/verify_companion.py --check-remote --manifest deploy/companion-manifest.example.json --dry-run
+{% endif %}
 ```
 
 ## 按需读取（勿全量加载）
@@ -41,6 +46,9 @@ bun run build && bun run test
 {% endif %}
 {% if use_hybrid_bridge %}
 - **前后端桥接契约**：[`docs/guides/hybrid-bridge.md`](docs/guides/hybrid-bridge.md)
+{% endif %}
+{% if use_docker_companion %}
+- **Docker 伴生服务指南**：[`docs/guides/docker-companion.md`](docs/guides/docker-companion.md)
 {% endif %}
 - **事故复盘库（修改相关模块前必读）**：[`docs/postmortem/README.md`](docs/postmortem/README.md)
 - **项目对外名片 / 术语规范 / Bot 接入**：[`PROJECT.yaml`](PROJECT.yaml) · [`docs/TERMINOLOGY.md`](docs/TERMINOLOGY.md) · [`docs/BOT_ONBOARDING.md`](docs/BOT_ONBOARDING.md)

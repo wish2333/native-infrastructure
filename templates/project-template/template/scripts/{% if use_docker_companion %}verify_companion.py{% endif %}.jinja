@@ -1,0 +1,723 @@
+"""Zero-dependency companion service verifier.
+
+Subcommands:
+  --check-env     Validate deploy/docker-compose.yml against deploy/.env.example
+                  (variable alignment, manifest required keys, placeholder secrets,
+                  duplicate declarations, host paths, loopback-only published ports).
+  --check-remote  Compare local controlled files with remote SHA-256 over SSH using
+                  a JSON manifest; pass --dry-run to print the plan without SSH.
+
+Exit codes: 0 pass; 1 local env/compose validation failed;
+2 manifest/SSH failure or remote file/hash mismatch.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_COMPOSE = "deploy/docker-compose.yml"
+DEFAULT_ENV_EXAMPLE = "deploy/.env.example"
+DEFAULT_MANIFEST = "deploy/companion-manifest.json"
+EXAMPLE_MANIFEST = "deploy/companion-manifest.example.json"
+
+COMPOSE_VAR_RE = re.compile(
+    r"(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:(?::[-?+]|[-?+])[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))"
+)
+ENV_KEY_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$")
+SECRET_KEY_WORDS = (
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "API_KEY",
+    "APIKEY",
+    "ACCESS_KEY",
+    "PRIVATE_KEY",
+    "AUTH_KEY",
+    "CREDENTIAL",
+)
+PLACEHOLDER_WORDS = (
+    "replace",
+    "change_me",
+    "changeme",
+    "change-me",
+    "change",
+    "your_",
+    "your-",
+    "example",
+    "placeholder",
+    "dummy",
+    "sample",
+    "xxx",
+    "todo",
+    "redacted",
+    "masked",
+)
+WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
+VOLUME_LONG_KEYS = {
+    "type",
+    "source",
+    "target",
+    "read_only",
+    "bind",
+    "volume",
+    "consistency",
+    "nocopy",
+}
+PORT_LONG_KEYS = {"target", "published", "host_ip", "protocol", "mode", "name", "app_protocol"}
+
+
+def _resolve(path_text: str) -> Path:
+    path = Path(path_text)
+    return path if path.is_absolute() else ROOT / path
+
+
+def _var_ref(var: str) -> str:
+    return "${" + var + "}"
+
+
+def _strip_env_value(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        return value[1:-1].strip()
+    if value and value[0] not in "\"'":
+        return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    return value
+
+
+def _parse_env_file(lines: list[str]) -> dict[str, str]:
+    env: dict[str, str] = {}
+    for line in lines:
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = ENV_KEY_RE.match(line)
+        if match:
+            env[match.group(1)] = _strip_env_value(match.group(2))
+    return env
+
+
+def _is_secret_key(key: str) -> bool:
+    upper = key.upper()
+    return any(word in upper for word in SECRET_KEY_WORDS)
+
+
+def _is_placeholder_value(value: str) -> bool:
+    if not value:
+        return True
+    lowered = value.lower()
+    if any(word in lowered for word in PLACEHOLDER_WORDS):
+        return True
+    if value.startswith("<") and value.endswith(">"):
+        return True
+    if value.startswith("$"):
+        return True
+    if lowered in {"none", "null", "true", "false"}:
+        return True
+    return bool(re.match(r"^(?:os\.environ|os\.getenv|getenv\(|process\.env|ENV\[|System\.getenv)", value))
+
+
+def _compose_lines(text: str) -> list[tuple[int, int, str]]:
+    result: list[tuple[int, int, str]] = []
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        result.append((lineno, indent, raw.rstrip()))
+    return result
+
+
+def _service_blocks(
+    lines: list[tuple[int, int, str]]
+) -> list[tuple[str, list[tuple[int, int, str]]]]:
+    services_idx: int | None = None
+    for idx, (_, indent, raw) in enumerate(lines):
+        if indent == 0 and re.match(r"^services\s*:\s*(?:#.*)?$", raw.strip()):
+            services_idx = idx
+            break
+    if services_idx is None:
+        return [("<root>", lines)]
+
+    blocks: list[tuple[str, list[tuple[int, int, str]]]] = []
+    i = services_idx + 1
+    service_indent: int | None = None
+    while i < len(lines):
+        _, indent, raw = lines[i]
+        if indent == 0:
+            break
+        if service_indent is None:
+            service_indent = indent
+        if indent == service_indent and not raw.strip().startswith("- "):
+            stripped = raw.strip()
+            if ":" in stripped:
+                name = stripped.split(":", 1)[0].strip().strip("\"'")
+                j = i + 1
+                while j < len(lines) and lines[j][1] > service_indent:
+                    j += 1
+                blocks.append((name, lines[i + 1 : j]))
+                i = j
+                continue
+        i += 1
+    if not blocks:
+        blocks.append(("<root>", lines[services_idx + 1 :]))
+    return blocks
+
+
+def _find_key_block(
+    lines: list[tuple[int, int, str]], key: str
+) -> tuple[int, int, str, list[tuple[int, int, str]]] | None:
+    key_re = re.compile(rf"^{re.escape(key)}\s*:\s*(.*)$")
+    direct_indents = [indent for _, indent, raw in lines if not raw.strip().startswith("- ")]
+    if not direct_indents:
+        return None
+    base_indent = min(direct_indents)
+    for idx, (lineno, indent, raw) in enumerate(lines):
+        if indent != base_indent:
+            continue
+        match = key_re.match(raw.strip())
+        if not match:
+            continue
+        children: list[tuple[int, int, str]] = []
+        j = idx + 1
+        while j < len(lines):
+            child_indent = lines[j][1]
+            child_text = lines[j][2].strip()
+            if child_indent > indent or (child_indent == indent and child_text.startswith("- ")):
+                children.append(lines[j])
+                j += 1
+                continue
+            break
+        return lineno, indent, match.group(1).strip(), children
+    return None
+
+
+def _list_items(children: list[tuple[int, int, str]]) -> list[list[tuple[int, int, str]]]:
+    items: list[list[tuple[int, int, str]]] = []
+    item_indent: int | None = None
+    current: list[tuple[int, int, str]] = []
+    for lineno, indent, raw in children:
+        stripped = raw.strip()
+        if stripped.startswith("- ") or stripped == "-":
+            if current:
+                items.append(current)
+            item_indent = indent
+            content = stripped[2:].strip() if stripped.startswith("- ") else ""
+            current = [(lineno, indent, content)]
+        elif current and item_indent is not None and indent > item_indent:
+            current.append((lineno, indent, stripped))
+    if current:
+        items.append(current)
+    return items
+
+
+def _split_flow_parts(text: str) -> list[str]:
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    quote = ""
+    for ch in text:
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in "\"'":
+            quote = ch
+            current.append(ch)
+        elif ch in "[{":
+            depth += 1
+            current.append(ch)
+        elif ch in "]}":
+            depth = max(0, depth - 1)
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+    if current:
+        parts.append("".join(current))
+    return parts
+
+
+def _parse_mapping_item(item: list[tuple[int, int, str]]) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    if not item:
+        return fields
+    first = item[0][2].strip()
+    if first.startswith("{") and first.endswith("}"):
+        for part in _split_flow_parts(first[1:-1]):
+            if ":" in part:
+                k, v = part.split(":", 1)
+                fields[k.strip().strip("\"'")] = v.strip().strip("\"'")
+        return fields
+    for _, _, text in item:
+        if ":" not in text:
+            continue
+        k, v = text.split(":", 1)
+        fields[k.strip().strip("\"'")] = v.strip().strip("\"'")
+    return fields
+
+
+def _is_long_item(item: list[tuple[int, int, str]], keys: set[str]) -> bool:
+    first = item[0][2].strip()
+    if first.startswith("{") and first.endswith("}"):
+        return True
+    if ":" not in first:
+        return False
+    key = first.split(":", 1)[0].strip().strip("\"'")
+    return key in keys
+
+
+def _check_host_source(rel: str, lineno: int, source: str) -> list[str]:
+    cleaned = source.strip().strip("\"'")
+    if not cleaned or cleaned.startswith("$"):
+        return []
+    normalized = cleaned.replace("\\", "/")
+    parts = [part for part in normalized.split("/") if part]
+    if ".." in parts:
+        return [f"{rel}:{lineno} relative host path escapes repository: {cleaned}"]
+    if WINDOWS_ABS_RE.match(cleaned) or cleaned.startswith("~") or normalized.startswith("/"):
+        return [f"{rel}:{lineno} unparameterized host volume path: {cleaned}"]
+    return []
+
+
+def _find_separator(value: str) -> int:
+    depth = 0
+    for idx, ch in enumerate(value):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0:
+            return idx
+    return -1
+
+
+def _check_volume_item(rel: str, item: list[tuple[int, int, str]]) -> list[str]:
+    lineno = item[0][0]
+    first = item[0][2].strip()
+    if _is_long_item(item, VOLUME_LONG_KEYS):
+        fields = _parse_mapping_item(item)
+        vtype = fields.get("type", "").strip().strip("\"'").lower()
+        source = fields.get("source", "")
+        if vtype and vtype != "bind":
+            return []
+        return _check_host_source(rel, lineno, source)
+    value = first.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    if not value:
+        return []
+    if WINDOWS_ABS_RE.match(value):
+        return _check_host_source(rel, lineno, value)
+    if value.startswith("$"):
+        return []
+    sep = _find_separator(value)
+    if sep == -1:
+        return []
+    return _check_host_source(rel, lineno, value[:sep].strip())
+
+
+def _is_loopback_host(host: str) -> bool:
+    value = host.strip().strip("\"'")
+    if not value:
+        return False
+    lowered = value.lower()
+    if lowered in {"127.0.0.1", "::1", "[::1]", "localhost"}:
+        return True
+    if value.startswith("$"):
+        return True
+    return lowered.startswith("[::1]")
+
+
+def _is_loopback_port_binding(value: str) -> bool:
+    if not value:
+        return False
+    lowered = value.lower()
+    if value.startswith("$"):
+        return True
+    if lowered.startswith(("[::1]", "[0:0:0:0:0:0:0:1]")):
+        return True
+    if lowered.startswith(("127.0.0.1:", "localhost:")):
+        return True
+    if ":" in value:
+        host = value.split(":", 1)[0].strip().strip("[]").lower()
+        if host in {"127.0.0.1", "::1", "localhost"}:
+            return True
+        if host.startswith(("$", "{")):
+            return True
+    return False
+
+
+def _check_port_item(rel: str, item: list[tuple[int, int, str]]) -> list[str]:
+    lineno = item[0][0]
+    first = item[0][2].strip()
+    if _is_long_item(item, PORT_LONG_KEYS):
+        fields = _parse_mapping_item(item)
+        published = fields.get("published", "").strip().strip("\"'")
+        if not published:
+            return []
+        host_ip = fields.get("host_ip", "").strip().strip("\"'")
+        if host_ip and _is_loopback_host(host_ip):
+            return []
+        message = (
+            f"{rel}:{lineno} published port must bind loopback host_ip: {published}"
+        )
+        return [message]
+    value = first.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    if not value:
+        return []
+    if "/" in value:
+        value = value.split("/", 1)[0].strip()
+    if _is_loopback_port_binding(value):
+        return []
+    return [f"{rel}:{lineno} port must bind loopback interface: {value}"]
+
+
+def _environment_entries(
+    block: tuple[int, int, str, list[tuple[int, int, str]]]
+) -> list[tuple[int, str]]:
+    lineno, _, inline, children = block
+    entries: list[tuple[int, str]] = []
+    if inline.startswith("{") and inline.endswith("}"):
+        for part in _split_flow_parts(inline[1:-1]):
+            if ":" in part:
+                key = part.split(":", 1)[0].strip().strip("\"'")
+                if key:
+                    entries.append((lineno, key))
+        return entries
+    if inline.startswith("[") and inline.endswith("]"):
+        for part in _split_flow_parts(inline[1:-1]):
+            entry = part.strip().strip("\"'")
+            if entry:
+                key = entry.split("=", 1)[0].strip().strip("\"'")
+                if key:
+                    entries.append((lineno, key))
+        return entries
+    for child_lineno, _, raw in children:
+        stripped = raw.strip()
+        if stripped.startswith("- "):
+            entry = stripped[2:].strip().strip("\"'")
+            key = entry.split("=", 1)[0].strip().strip("\"'")
+        elif ":" in stripped:
+            key = stripped.split(":", 1)[0].strip().strip("\"'")
+        else:
+            key = stripped.strip("\"'")
+        if key:
+            entries.append((child_lineno, key))
+    return entries
+
+
+def check_env(compose_path: Path, env_path: Path, required_keys: list[str]) -> list[str]:
+    issues: list[str] = []
+    if not compose_path.is_file():
+        return [f"missing compose file: {compose_path}"]
+    if not env_path.is_file():
+        return [f"missing env template: {env_path}"]
+
+    compose_text = compose_path.read_text(encoding="utf-8")
+    env_lines = env_path.read_text(encoding="utf-8").splitlines()
+    env = _parse_env_file(env_lines)
+    env_name = env_path.name
+    compose_name = compose_path.name
+    lines = _compose_lines(compose_text)
+
+    referenced: set[str] = set()
+    for _, _, raw in lines:
+        for match in COMPOSE_VAR_RE.finditer(raw):
+            var = match.group(1) or match.group(2)
+            if var:
+                referenced.add(var)
+    for var in sorted(referenced):
+        if var not in env:
+            issues.append(f"compose variable {_var_ref(var)} is not declared in {env_name}")
+
+    for key in required_keys:
+        if key not in env:
+            issues.append(f"{env_name} missing required key: {key}")
+
+    for key, value in env.items():
+        if not _is_secret_key(key):
+            continue
+        if not value:
+            issues.append(f"{env_name}: {key} must not be empty")
+        elif not _is_placeholder_value(value):
+            issues.append(f"{env_name}: {key} must use a placeholder value")
+
+    for _, service_lines in _service_blocks(lines):
+        env_file_block = _find_key_block(service_lines, "env_file")
+        env_block = _find_key_block(service_lines, "environment")
+        if env_file_block is not None and env_block is not None:
+            for lineno, key in _environment_entries(env_block):
+                if key in env:
+                    message = (
+                        f"{compose_name}:{lineno} {key} "
+                        "duplicated between env_file and environment"
+                    )
+                    issues.append(message)
+        volume_block = _find_key_block(service_lines, "volumes")
+        if volume_block is not None:
+            for item in _list_items(volume_block[3]):
+                issues.extend(_check_volume_item(compose_name, item))
+        port_block = _find_key_block(service_lines, "ports")
+        if port_block is not None:
+            for item in _list_items(port_block[3]):
+                issues.extend(_check_port_item(compose_name, item))
+    return issues
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _read_manifest(path: Path) -> tuple[dict[str, object] | None, str | None]:
+    if not path.is_file():
+        return None, f"manifest not found: {path}"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return None, f"invalid manifest JSON ({path}): {exc}"
+    if not isinstance(data, dict):
+        return None, f"manifest root must be a JSON object: {path}"
+    return data, None
+
+
+def _load_required_keys(
+    manifest: dict[str, object], path: Path
+) -> tuple[list[str] | None, str | None]:
+    keys = manifest.get("required_env_keys")
+    if not isinstance(keys, list) or not all(isinstance(key, str) and key for key in keys):
+        return None, f"manifest required_env_keys must be a list of strings: {path}"
+    return list(keys), None
+
+
+def _manifest_file_entries(
+    manifest: dict[str, object],
+) -> tuple[list[tuple[str, str]] | None, str | None]:
+    files = manifest.get("files")
+    if not isinstance(files, list) or not files:
+        return None, "manifest.files must be a non-empty list"
+    entries: list[tuple[str, str]] = []
+    for index, raw in enumerate(files):
+        if isinstance(raw, str) and raw:
+            entries.append((raw, raw))
+            continue
+        if not isinstance(raw, dict):
+            return None, f"manifest.files[{index}] must be an object with local and remote"
+        local_rel = raw.get("local")
+        remote_rel = raw.get("remote")
+        if (
+            not isinstance(local_rel, str)
+            or not local_rel
+            or not isinstance(remote_rel, str)
+            or not remote_rel
+        ):
+            return None, f"manifest.files[{index}] requires local and remote"
+        entries.append((local_rel, remote_rel))
+    return entries, None
+
+
+def check_remote(
+    manifest_path: Path,
+    dry_run: bool,
+    host_override: str,
+    remote_root_override: str,
+) -> tuple[int, list[str]]:
+    lines_out: list[str] = []
+    manifest, error = _read_manifest(manifest_path)
+    if error or manifest is None:
+        return 2, [error or f"manifest not found: {manifest_path}"]
+
+    host = host_override or str(manifest.get("host") or "").strip()
+    remote_root = remote_root_override or str(manifest.get("remote_root") or "").strip()
+    if not host:
+        return 2, ["manifest.host is required (or pass --host)"]
+    if not remote_root:
+        return 2, ["manifest.remote_root is required"]
+    if not dry_run and host.startswith("<"):
+        return 2, [f"manifest.host is a placeholder: {host}"]
+    if not dry_run and remote_root.startswith("<"):
+        return 2, [f"manifest.remote_root is a placeholder: {remote_root}"]
+
+    entries, error = _manifest_file_entries(manifest)
+    if error or entries is None:
+        return 2, [error or "manifest.files is invalid"]
+
+    local_hashes: dict[str, str | None] = {}
+    missing_local: list[str] = []
+    for local_rel, _ in entries:
+        local_path = _resolve(local_rel)
+        if local_path.is_file():
+            local_hashes[local_rel] = _sha256(local_path)
+        else:
+            local_hashes[local_rel] = None
+            missing_local.append(local_rel)
+
+    if dry_run:
+        for local_rel, remote_rel in entries:
+            remote_path = remote_root.rstrip("/") + "/" + remote_rel.lstrip("/")
+            digest = local_hashes[local_rel] or "MISSING"
+            lines_out.append(f"DRY-RUN {local_rel} ({digest}) -> {host}:{remote_path}")
+        if missing_local:
+            lines_out.append(f"FAIL: missing local file(s): {', '.join(missing_local)}")
+            return 2, lines_out
+        return 0, lines_out
+
+    remote_paths = [
+        remote_root.rstrip("/") + "/" + remote_rel.lstrip("/") for _, remote_rel in entries
+    ]
+    quoted_paths = " ".join(shlex.quote(path) for path in remote_paths)
+    remote_cmd = (
+        "if command -v sha256sum >/dev/null 2>&1; "
+        f"then sha256sum {quoted_paths}; "
+        f"else shasum -a 256 {quoted_paths}; fi"
+    )
+    try:
+        proc = subprocess.run(
+            [
+                "ssh",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                host,
+                remote_cmd,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return 2, [f"ssh failed: {exc}"]
+
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        return 2, [f"ssh exited {proc.returncode}: {detail}"]
+
+    remote_hashes: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0]):
+            remote_hashes[parts[1].strip()] = parts[0]
+
+    mismatches = 0
+    for local_rel, remote_rel in entries:
+        remote_path = remote_root.rstrip("/") + "/" + remote_rel.lstrip("/")
+        local_digest = local_hashes.get(local_rel)
+        remote_digest = remote_hashes.get(remote_path)
+        if local_digest is None:
+            status = "LOCAL_MISSING"
+        elif remote_digest is None:
+            status = "REMOTE_MISSING"
+        elif local_digest == remote_digest:
+            status = "MATCH"
+        else:
+            status = "DRIFT"
+        if status != "MATCH":
+            mismatches += 1
+        lines_out.append(
+            f"{status} {local_rel} local={local_digest or '-'} remote={remote_digest or '-'}"
+        )
+    return (2 if mismatches else 0), lines_out
+
+
+def _run_check_env(args: argparse.Namespace) -> int:
+    if args.manifest is not None:
+        manifest_path = _resolve(args.manifest)
+    else:
+        default_path = _resolve(DEFAULT_MANIFEST)
+        example_path = _resolve(EXAMPLE_MANIFEST)
+        if default_path.is_file():
+            manifest_path = default_path
+        elif example_path.is_file():
+            manifest_path = example_path
+        else:
+            print(f"FAIL: manifest not found: {default_path} (and {EXAMPLE_MANIFEST} missing)")
+            return 2
+    manifest, error = _read_manifest(manifest_path)
+    if error or manifest is None:
+        print(f"FAIL: {error or 'manifest unreadable'}")
+        return 2
+    required_keys, error = _load_required_keys(manifest, manifest_path)
+    if error or required_keys is None:
+        print(f"FAIL: {error or 'manifest invalid'}")
+        return 2
+
+    compose_path = _resolve(args.compose)
+    env_path = _resolve(args.env_example)
+    issues = check_env(compose_path, env_path, required_keys)
+    if issues:
+        print(f"FAIL: verify_companion --check-env found {len(issues)} issue(s):")
+        for issue in issues:
+            print(f"  - {issue}")
+        return 1
+    print(
+        f"PASS: verify_companion --check-env checked {compose_path.name} against "
+        f"{env_path.name} with manifest {manifest_path.name} - 0 issues."
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Verify docker-companion env parity and remote file hashes."
+    )
+    parser.add_argument("--check-env", action="store_true", help="Validate compose against env template.")
+    parser.add_argument("--check-remote", action="store_true", help="Compare local/remote SHA-256 via manifest.")
+    parser.add_argument("--dry-run", action="store_true", help="Print remote plan without running SSH.")
+    parser.add_argument("--compose", default=DEFAULT_COMPOSE, help="Compose file path (relative to repo root).")
+    parser.add_argument(
+        "--env-example",
+        "--env-file",
+        dest="env_example",
+        default=DEFAULT_ENV_EXAMPLE,
+        help="Env template or env file path (relative to repo root).",
+    )
+    parser.add_argument(
+        "--manifest",
+        default=None,
+        help="Manifest JSON path; defaults to deploy/companion-manifest.json with example fallback.",
+    )
+    parser.add_argument("--host", default="", help="Override manifest SSH host.")
+    parser.add_argument("--remote-root", default="", help="Override manifest remote root.")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    if not args.check_env and not args.check_remote:
+        parser.error("specify --check-env and/or --check-remote")
+
+    exit_code = 0
+    if args.check_env:
+        exit_code = max(exit_code, _run_check_env(args))
+    if args.check_remote:
+        manifest_arg = args.manifest if args.manifest is not None else DEFAULT_MANIFEST
+        manifest_path = _resolve(manifest_arg)
+        code, lines = check_remote(manifest_path, args.dry_run, args.host, args.remote_root)
+        for line in lines:
+            print(line)
+        exit_code = max(exit_code, code)
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

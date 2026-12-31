@@ -1,0 +1,9 @@
+services:
+  app:
+    image: example/service:latest
+    restart: unless-stopped
+    ports:
+      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    env_file: [.env]
+    volumes:
+      - "${DATA_ROOT:-/srv/{{ project_slug }}}/data:/data"

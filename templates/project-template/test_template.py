@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Zero-dependency matrix self-test for templates/project-template/.
 
-Renders 5 representative stack combinations into a temporary directory, then:
+Renders 6 representative stack combinations into a temporary directory, then:
 1. Verifies expected stack files exist (and unselected stack files do NOT exist).
 2. Verifies `PROJECT.yaml` slow-change blocks and `item.py snapshot --json` output.
 3. Runs each rendered project's `scripts/check_repo.py --with-doctor` gate (including orphan detection)
@@ -9,6 +9,8 @@ Renders 5 representative stack combinations into a temporary directory, then:
 4. Tests each rendered `.githooks/commit-msg` against both a valid and an invalid commit message.
 5. Probes the universal gates (markdown code links, env-file, plaintext secret, binary DB,
    compose env parity and config JSON syntax) with temporary counterexamples and positive fixtures.
+6. Verifies the optional docker-companion package: rendered `verify_companion.py` Python 3.9 AST,
+   `--check-env` positive/negative cases, manifest exit code 2 cases and `--check-remote --dry-run`.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "template"
 
@@ -43,8 +46,20 @@ MATRIX: list[dict[str, object]] = [
         "use_ts_web": False,
         "ts_framework": "astro",
         "use_hybrid_bridge": False,
+        "use_docker_companion": False,
+        "companion_deploy_mode": "remote-ssh",
         "expect_present": ["pyproject.toml", ".python-version", "docs/guides/python.md"],
-        "expect_absent": ["go.mod", "docs/guides/go.md", "docs/guides/ts-web.md", "docs/guides/hybrid-bridge.md"],
+        "expect_absent": [
+            "go.mod",
+            "docs/guides/go.md",
+            "docs/guides/ts-web.md",
+            "docs/guides/hybrid-bridge.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
     },
     {
         "case": "go-mygo",
@@ -59,8 +74,19 @@ MATRIX: list[dict[str, object]] = [
         "use_ts_web": False,
         "ts_framework": "astro",
         "use_hybrid_bridge": False,
+        "use_docker_companion": False,
+        "companion_deploy_mode": "remote-ssh",
         "expect_present": ["go.mod", "docs/guides/go.md"],
-        "expect_absent": ["pyproject.toml", "docs/guides/python.md", "docs/guides/ts-web.md"],
+        "expect_absent": [
+            "pyproject.toml",
+            "docs/guides/python.md",
+            "docs/guides/ts-web.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
     },
     {
         "case": "ts-astro",
@@ -75,8 +101,19 @@ MATRIX: list[dict[str, object]] = [
         "use_ts_web": True,
         "ts_framework": "astro",
         "use_hybrid_bridge": False,
+        "use_docker_companion": False,
+        "companion_deploy_mode": "remote-ssh",
         "expect_present": ["docs/guides/ts-web.md"],
-        "expect_absent": ["pyproject.toml", "go.mod", "docs/guides/hybrid-bridge.md"],
+        "expect_absent": [
+            "pyproject.toml",
+            "go.mod",
+            "docs/guides/hybrid-bridge.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
     },
     {
         "case": "python-vue-hybrid",
@@ -91,13 +128,23 @@ MATRIX: list[dict[str, object]] = [
         "use_ts_web": True,
         "ts_framework": "vue",
         "use_hybrid_bridge": True,
+        "use_docker_companion": False,
+        "companion_deploy_mode": "remote-ssh",
         "expect_present": [
             "pyproject.toml",
             "docs/guides/python.md",
             "docs/guides/ts-web.md",
             "docs/guides/hybrid-bridge.md",
         ],
-        "expect_absent": ["go.mod", "docs/guides/go.md"],
+        "expect_absent": [
+            "go.mod",
+            "docs/guides/go.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
     },
     {
         "case": "ts-react",
@@ -112,8 +159,51 @@ MATRIX: list[dict[str, object]] = [
         "use_ts_web": True,
         "ts_framework": "react",
         "use_hybrid_bridge": False,
+        "use_docker_companion": False,
+        "companion_deploy_mode": "remote-ssh",
         "expect_present": ["docs/guides/ts-web.md"],
-        "expect_absent": ["pyproject.toml", "go.mod", "docs/guides/hybrid-bridge.md"],
+        "expect_absent": [
+            "pyproject.toml",
+            "go.mod",
+            "docs/guides/hybrid-bridge.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
+    },
+    {
+        "case": "python-docker-companion",
+        "project_name": "Sample Companion",
+        "project_slug": "sample-companion",
+        "project_summary": "A Python project with a docker-companion service.",
+        "git_author_name": "test-author",
+        "git_author_email": "test@example.com",
+        "use_python": True,
+        "use_go": False,
+        "use_mygo": False,
+        "use_ts_web": False,
+        "ts_framework": "astro",
+        "use_hybrid_bridge": False,
+        "use_docker_companion": True,
+        "companion_deploy_mode": "remote-ssh",
+        "expect_present": [
+            "pyproject.toml",
+            ".python-version",
+            "docs/guides/python.md",
+            "deploy/docker-compose.yml",
+            "deploy/.env.example",
+            "deploy/companion-manifest.example.json",
+            "docs/guides/docker-companion.md",
+            "scripts/verify_companion.py",
+        ],
+        "expect_absent": [
+            "go.mod",
+            "docs/guides/go.md",
+            "docs/guides/ts-web.md",
+            "docs/guides/hybrid-bridge.md",
+        ],
     },
 ]
 
@@ -172,6 +262,16 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
     for block in ("repository:", "deployment:"):
         if block not in project_yaml:
             issues.append(f"[{case}] PROJECT.yaml missing slow-change block: {block}")
+    if ctx.get("use_docker_companion"):
+        if "docker-companion" not in project_yaml:
+            issues.append(f"[{case}] PROJECT.yaml missing docker-companion stack marker")
+    elif "docker-companion" in project_yaml:
+        issues.append(f"[{case}] PROJECT.yaml unexpectedly mentions docker-companion")
+
+    agents_raw = (root / "AGENTS.md").read_bytes()
+    agents_lines = len(agents_raw.decode("utf-8", errors="replace").splitlines())
+    if len(agents_raw) > 4096 or agents_lines > 120:
+        issues.append(f"[{case}] AGENTS.md exceeds budget: {agents_lines} lines / {len(agents_raw)} bytes")
 
     gate_script = root / "scripts" / "check_repo.py"
     try:
@@ -182,6 +282,17 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         )
     except SyntaxError as exc:
         issues.append(f"[{case}] rendered scripts/check_repo.py fails Python 3.9 ast.parse: {exc}")
+
+    companion_script = root / "scripts" / "verify_companion.py"
+    if companion_script.is_file():
+        try:
+            ast.parse(
+                companion_script.read_text(encoding="utf-8"),
+                filename=str(companion_script),
+                feature_version=(3, 9),
+            )
+        except SyntaxError as exc:
+            issues.append(f"[{case}] rendered scripts/verify_companion.py fails Python 3.9 ast.parse: {exc}")
 
     res = subprocess.run(
         [sys.executable, "scripts/check_repo.py"],
@@ -407,6 +518,7 @@ def check_gate_probes(base_root: Path, work_root: Path) -> list[str]:
         "!tests/fixtures/*.sqlite3",
         "!tests/fixtures/*.db",
         "config/*.local.json",
+        "deploy/companion-manifest.json",
     ):
         if pattern not in gitignore_text:
             issues.append(f"[gates/gitignore] missing pattern {pattern!r}")
@@ -646,9 +758,250 @@ def check_gate_probes(base_root: Path, work_root: Path) -> list[str]:
     return issues
 
 
+def _run_verify(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "scripts/verify_companion.py", *args],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+
+
+def check_companion_probes(base_root: Path, work_root: Path) -> list[str]:
+    issues: list[str] = []
+    baseline = _run_verify(base_root, "--check-env")
+    if baseline.returncode != 0:
+        return [
+            f"[companion] baseline --check-env failed rc={baseline.returncode}: "
+            f"{baseline.stdout} {baseline.stderr}"
+        ]
+    example_flag = _run_verify(base_root, "--check-env", "--env-file", "deploy/.env.example")
+    if example_flag.returncode != 0:
+        issues.append(
+            f"[companion] --check-env --env-file failed: {example_flag.stdout} {example_flag.stderr}"
+        )
+    dry_run = _run_verify(
+        base_root,
+        "--check-remote",
+        "--manifest",
+        "deploy/companion-manifest.example.json",
+        "--dry-run",
+    )
+    if dry_run.returncode != 0 or "DRY-RUN" not in dry_run.stdout:
+        issues.append(
+            f"[companion] --check-remote --dry-run failed rc={dry_run.returncode}: "
+            f"{dry_run.stdout} {dry_run.stderr}"
+        )
+
+    work_root.mkdir(parents=True, exist_ok=True)
+
+    def probe(
+        name: str,
+        mutate: Callable[[Path], None],
+        args: list[str],
+        expect_rc: int,
+        contains: tuple[str, ...] = (),
+    ) -> None:
+        root = work_root / name
+        shutil.copytree(base_root, root)
+        mutate(root)
+        res = _run_verify(root, *args)
+        output = res.stdout + res.stderr
+        if res.returncode != expect_rc:
+            issues.append(
+                f"[companion/{name}] expected rc={expect_rc}, got {res.returncode}: {output.strip()}"
+            )
+        for snippet in contains:
+            if snippet not in output:
+                issues.append(
+                    f"[companion/{name}] expected output containing {snippet!r}: {output.strip()}"
+                )
+
+    def noop(root: Path) -> None:
+        del root
+
+    def write_compliant_env(root: Path) -> None:
+        example = (root / "deploy" / ".env.example").read_text(encoding="utf-8")
+        (root / "deploy" / ".env").write_text(example, encoding="utf-8")
+
+    probe(
+        "compliant-dotenv-ok",
+        write_compliant_env,
+        ["--check-env", "--env-file", "deploy/.env"],
+        0,
+    )
+    probe(
+        "compliant-dotenv-default-ok",
+        write_compliant_env,
+        ["--check-env"],
+        0,
+    )
+
+    def write_real_manifest(root: Path) -> None:
+        example = (root / "deploy" / "companion-manifest.example.json")
+        data = json.loads(example.read_text(encoding="utf-8"))
+        data["required_env_keys"] = data["required_env_keys"] + ["EXTRA_REQUIRED_KEY"]
+        (root / "deploy" / "companion-manifest.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    probe(
+        "real-manifest-precedence",
+        write_real_manifest,
+        ["--check-env"],
+        1,
+        contains=("missing required key", "EXTRA_REQUIRED_KEY"),
+    )
+
+    def drop_required_key(root: Path) -> None:
+        path = root / "deploy" / ".env.example"
+        lines = [
+            line
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if not line.strip().startswith("API_TOKEN=")
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    probe(
+        "missing-required-key",
+        drop_required_key,
+        ["--check-env"],
+        1,
+        contains=("missing required key", "API_TOKEN"),
+    )
+
+    def replace_ports(root: Path, replacement: str) -> None:
+        path = root / "deploy" / "docker-compose.yml"
+        text = path.read_text(encoding="utf-8")
+        old = '    ports:\n      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"\n'
+        path.write_text(text.replace(old, replacement), encoding="utf-8")
+
+    def single_port(root: Path) -> None:
+        replace_ports(root, '    ports:\n      - "9321"\n')
+
+    probe("port-short-single", single_port, ["--check-env"], 1, contains=("loopback", "9321"))
+
+    def long_port_no_host_ip(root: Path) -> None:
+        replace_ports(
+            root,
+            "    ports:\n      - target: 9321\n        published: 9321\n",
+        )
+
+    probe(
+        "port-long-no-host-ip",
+        long_port_no_host_ip,
+        ["--check-env"],
+        1,
+        contains=("loopback", "9321"),
+    )
+
+    def long_port_public_host(root: Path) -> None:
+        replace_ports(
+            root,
+            "    ports:\n      - target: 9321\n        published: 9321\n        host_ip: 0.0.0.0\n",
+        )
+
+    probe(
+        "port-long-public-host",
+        long_port_public_host,
+        ["--check-env"],
+        1,
+        contains=("loopback", "9321"),
+    )
+
+    def add_duplicate_environment(root: Path) -> None:
+        path = root / "deploy" / "docker-compose.yml"
+        text = path.read_text(encoding="utf-8")
+        replacement = (
+            "    env_file: [.env]\n"
+            "    environment:\n"
+            "      - APP_PORT=${APP_PORT}\n"
+        )
+        path.write_text(text.replace("    env_file: [.env]\n", replacement), encoding="utf-8")
+
+    probe(
+        "duplicate-env-key",
+        add_duplicate_environment,
+        ["--check-env"],
+        1,
+        contains=("duplicated", "APP_PORT"),
+    )
+
+    def environment_without_env_file(root: Path) -> None:
+        path = root / "deploy" / "docker-compose.yml"
+        text = path.read_text(encoding="utf-8")
+        replacement = "    environment:\n      - APP_PORT=${APP_PORT}\n"
+        path.write_text(text.replace("    env_file: [.env]\n", replacement), encoding="utf-8")
+
+    probe("environment-without-env-file-ok", environment_without_env_file, ["--check-env"], 0)
+
+    sample_val = "".join(("AbCdEf", "123456", "7890", "XyZa"))
+
+    def set_real_token(root: Path) -> None:
+        path = root / "deploy" / ".env.example"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(
+            text.replace("API_TOKEN=REPLACE_ME_WITH_REAL_TOKEN", "API_TOKEN=" + sample_val),
+            encoding="utf-8",
+        )
+
+    probe(
+        "plaintext-secret",
+        set_real_token,
+        ["--check-env"],
+        1,
+        contains=("placeholder", "API_TOKEN"),
+    )
+
+    def set_absolute_volume(root: Path) -> None:
+        path = root / "deploy" / "docker-compose.yml"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace(
+            '      - "${DATA_ROOT:-/srv/sample-companion}/data:/data"',
+            "      - /srv/app/data:/data",
+        )
+        path.write_text(text, encoding="utf-8")
+
+    probe(
+        "volume-absolute-path",
+        set_absolute_volume,
+        ["--check-env"],
+        1,
+        contains=("host volume path", "/srv/app/data"),
+    )
+
+    probe(
+        "manifest-missing-explicit",
+        noop,
+        ["--check-env", "--manifest", "deploy/no-such-manifest.json"],
+        2,
+        contains=("manifest",),
+    )
+
+    def write_broken_manifest(root: Path) -> None:
+        (root / "deploy" / "broken-manifest.json").write_text("{broken json\n", encoding="utf-8")
+
+    probe(
+        "manifest-broken-json",
+        write_broken_manifest,
+        ["--check-env", "--manifest", "deploy/broken-manifest.json"],
+        2,
+        contains=("manifest",),
+    )
+    probe(
+        "remote-manifest-missing",
+        noop,
+        ["--check-remote", "--dry-run", "--manifest", "deploy/no-such-manifest.json"],
+        2,
+        contains=("manifest",),
+    )
+    return issues
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Render and validate all 5 project-template stack combinations plus universal gate probes."
+        description="Render and validate all 6 project-template stack combinations plus universal gate probes."
     )
     parser.parse_args()
 
@@ -664,6 +1017,14 @@ def main() -> int:
         probe_base.mkdir(parents=True, exist_ok=True)
         render_case(MATRIX[0], probe_base)
         all_issues.extend(check_gate_probes(probe_base, tmp_path / "_gate_probes"))
+        companion_ctx = next((ctx for ctx in MATRIX if ctx.get("use_docker_companion")), None)
+        if companion_ctx is not None:
+            companion_base = tmp_path / "_companion_probe_base"
+            companion_base.mkdir(parents=True, exist_ok=True)
+            render_case(companion_ctx, companion_base)
+            all_issues.extend(
+                check_companion_probes(companion_base, tmp_path / "_companion_probes")
+            )
 
     if all_issues:
         print(f"FAIL: {len(all_issues)} template issue(s) found:")
@@ -673,7 +1034,7 @@ def main() -> int:
 
     print(
         f"PASS: rendered and verified all {len(MATRIX)} stack combinations + snapshot + doctor + "
-        "check_repo + Python 3.9 AST + commit-msg + universal gate probes."
+        "check_repo + Python 3.9 AST + commit-msg + universal gate probes + companion probes."
     )
     return 0
 

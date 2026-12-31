@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "description": "脱敏示例：复制为 deploy/companion-manifest.json 后填写真实 host 与 remote_root；真实清单不入 Git。",
+  "host": "<ssh-host>",
+  "remote_root": "/srv/{{ project_slug }}",
+  "required_env_keys": [
+    "API_TOKEN",
+    "APP_PORT",
+    "DATA_ROOT"
+  ],
+  "files": [
+    {
+      "local": "deploy/docker-compose.yml",
+      "remote": "deploy/docker-compose.yml"
+    }
+  ]
+}
