@@ -59,6 +59,7 @@ MATRIX: list[dict[str, object]] = [
             "deploy/companion-manifest.example.json",
             "docs/guides/docker-companion.md",
             "scripts/verify_companion.py",
+            "deploy",
         ],
     },
     {
@@ -86,6 +87,7 @@ MATRIX: list[dict[str, object]] = [
             "deploy/companion-manifest.example.json",
             "docs/guides/docker-companion.md",
             "scripts/verify_companion.py",
+            "deploy",
         ],
     },
     {
@@ -113,6 +115,7 @@ MATRIX: list[dict[str, object]] = [
             "deploy/companion-manifest.example.json",
             "docs/guides/docker-companion.md",
             "scripts/verify_companion.py",
+            "deploy",
         ],
     },
     {
@@ -144,6 +147,7 @@ MATRIX: list[dict[str, object]] = [
             "deploy/companion-manifest.example.json",
             "docs/guides/docker-companion.md",
             "scripts/verify_companion.py",
+            "deploy",
         ],
     },
     {
@@ -171,6 +175,7 @@ MATRIX: list[dict[str, object]] = [
             "deploy/companion-manifest.example.json",
             "docs/guides/docker-companion.md",
             "scripts/verify_companion.py",
+            "deploy",
         ],
     },
     {
@@ -746,6 +751,55 @@ def check_gate_probes(base_root: Path, work_root: Path) -> list[str]:
         "",
         0,
     )
+    compose_probe(
+        "compose-flow-port-single",
+        '    ports: ["9321"]\n',
+        "",
+        1,
+        contains=("[compose-env-parity]", "9321"),
+    )
+    compose_probe(
+        "compose-flow-port-public",
+        '    ports: ["0.0.0.0:8080:8080"]\n',
+        "",
+        1,
+        contains=("[compose-env-parity]", "0.0.0.0:8080:8080"),
+    )
+    compose_probe(
+        "compose-flow-port-mapping-blocked",
+        "    ports: [{target: 9321, published: 9321}]\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "loopback"),
+    )
+    compose_probe(
+        "compose-flow-volume-absolute",
+        '    volumes: ["/etc:/etc"]\n',
+        "",
+        1,
+        contains=("[compose-env-parity]", "/etc"),
+    )
+    compose_probe(
+        "compose-flow-loopback-ok",
+        '    ports: ["127.0.0.1:9321:9321", "[::1]:9322:9322"]\n',
+        "",
+        0,
+    )
+    compose_probe(
+        "compose-flow-parameterized-ok",
+        '    ports: ["${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"]\n'
+        '    volumes: ["${DATA_ROOT:-/srv/app}/data:/data"]\n',
+        "BIND_HOST=127.0.0.1\nAPP_PORT=8080\nDATA_ROOT=/srv/app\n",
+        0,
+    )
+    compose_probe(
+        "compose-flow-mapping-ok",
+        '    ports: ["127.0.0.1:9321:9321", '
+        "{target: 9324, published: 9324, host_ip: 127.0.0.1}]\n"
+        '    volumes: [{type: bind, source: "${DATA_ROOT:-/srv/app}/data", target: /data}]\n',
+        "DATA_ROOT=/srv/app\n",
+        0,
+    )
 
     probe("config-json-valid", {"config/settings.json": '{"mode": "demo", "retries": 3}\n'}, 0)
     probe(
@@ -909,6 +963,79 @@ def check_companion_probes(base_root: Path, work_root: Path) -> list[str]:
         1,
         contains=("loopback", "9321"),
     )
+
+    def flow_ports(literal: str) -> Callable[[Path], None]:
+        def mutate(root: Path) -> None:
+            path = root / "deploy" / "docker-compose.yml"
+            text = path.read_text(encoding="utf-8")
+            old = '    ports:\n      - "${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"\n'
+            path.write_text(text.replace(old, "    ports: " + literal + "\n"), encoding="utf-8")
+
+        return mutate
+
+    def flow_volumes(literal: str) -> Callable[[Path], None]:
+        def mutate(root: Path) -> None:
+            path = root / "deploy" / "docker-compose.yml"
+            text = path.read_text(encoding="utf-8")
+            old = '    volumes:\n      - "${DATA_ROOT:-/srv/sample-companion}/data:/data"\n'
+            path.write_text(
+                text.replace(old, "    volumes: " + literal + "\n"),
+                encoding="utf-8",
+            )
+
+        return mutate
+
+    probe(
+        "flow-port-single",
+        flow_ports('["9321"]'),
+        ["--check-env"],
+        1,
+        contains=("loopback", "9321"),
+    )
+    probe(
+        "flow-port-public",
+        flow_ports('["0.0.0.0:8080:8080"]'),
+        ["--check-env"],
+        1,
+        contains=("loopback", "0.0.0.0:8080:8080"),
+    )
+    probe(
+        "flow-port-mapping-blocked",
+        flow_ports("[{target: 9321, published: 9321}]"),
+        ["--check-env"],
+        1,
+        contains=("loopback", "9321"),
+    )
+    probe(
+        "flow-volume-absolute",
+        flow_volumes('["/etc:/etc"]'),
+        ["--check-env"],
+        1,
+        contains=("host volume path", "/etc"),
+    )
+    probe(
+        "flow-loopback-ok",
+        flow_ports('["127.0.0.1:9321:9321", "[::1]:9322:9322"]'),
+        ["--check-env"],
+        0,
+    )
+
+    def flow_parameterized_ok(root: Path) -> None:
+        flow_ports('["${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"]')(root)
+        flow_volumes('["${DATA_ROOT:-/srv/sample-companion}/data:/data"]')(root)
+
+    probe("flow-parameterized-ok", flow_parameterized_ok, ["--check-env"], 0)
+
+    def flow_mapping_ok(root: Path) -> None:
+        flow_ports(
+            '["127.0.0.1:9321:9321", '
+            "{target: 9324, published: 9324, host_ip: 127.0.0.1}]"
+        )(root)
+        flow_volumes(
+            '[{type: bind, source: "${DATA_ROOT:-/srv/sample-companion}/data", target: /data}]'
+        )(root)
+
+    probe("flow-mapping-ok", flow_mapping_ok, ["--check-env"], 0)
 
     def add_duplicate_environment(root: Path) -> None:
         path = root / "deploy" / "docker-compose.yml"

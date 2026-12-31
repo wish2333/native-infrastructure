@@ -1,5 +1,7 @@
 _min_copier_version: "9.0.0"
 _subdirectory: template
+_exclude:
+  - "{% if not use_docker_companion %}deploy{% endif %}"
 
 project_name:
   type: str
