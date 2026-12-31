@@ -1,11 +1,17 @@
-#!/usr/bin/env python3
 """Unified repository gate for {{ project_name }}.
 
 Checks:
 1. AGENTS.md size and line budget (<= 4096 bytes and <= 120 lines).
 2. Universal public boundary (no local home paths or common secret shapes).
-3. Relative markdown links resolve inside the repository root.
-4. Optional `.scratch/` doctor check via `scripts/item.py doctor --json` (--with-doctor).
+3. Relative markdown links resolve inside the repository root (fenced and inline code ignored).
+4. Universal stack gates, triggered automatically when matching files exist:
+   - env-file-committed: block real `.env` files from being committed.
+   - plaintext-env-secret: block plaintext TOKEN/SECRET/PASSWORD/API_KEY values.
+   - binary-db-committed: block SQLite/DB/WAL/SHM binary artifacts.
+   - compose-env-parity: cross-check compose `${VAR}` references with sibling
+     `.env.example`, duplicate env keys, host bind paths and published ports.
+5. Config JSON syntax check for `config/*.json` (syntax only, no business schema).
+6. Optional `.scratch/` doctor check via `scripts/item.py doctor --json` (--with-doctor).
 """
 
 from __future__ import annotations
@@ -22,7 +28,8 @@ MAX_AGENTS_BYTES = 4096
 MAX_AGENTS_LINES = 120
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#\s]+)(?:#[^)]*)?\)")
-FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
+FENCE_RE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
+INLINE_CODE_RE = re.compile(r"(`+).*?\1")
 
 SAFE_HOME_NAMES = r"(?!demo\b|example\b|user\b|yourname\b|alice\b|bob\b)"
 SECRET_PATTERNS = [
@@ -36,12 +43,74 @@ SECRET_PATTERNS = [
 ]
 
 SELF_PATH = "scripts/check_repo.py"
+SECRET_SCAN_SKIP_PATHS = {SELF_PATH, "scripts/verify_companion.py"}
+ALLOWED_ENV_SUFFIXES = (".example", ".sample", ".template")
+DB_EXTENSIONS = (
+    ".sqlite",
+    ".sqlite3",
+    ".sqlite3-wal",
+    ".sqlite3-shm",
+    ".sqlite-wal",
+    ".sqlite-shm",
+    ".db",
+    ".db-wal",
+    ".db-shm",
+    ".db-journal",
+)
+NON_DB_NAMES = {"thumbs.db", ".ds_store"}
+SECRET_ASSIGN_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
+SECRET_KEY_WORDS = (
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "API_KEY",
+    "APIKEY",
+    "ACCESS_KEY",
+    "PRIVATE_KEY",
+    "AUTH_KEY",
+    "CREDENTIAL",
+)
+PLACEHOLDER_WORDS = (
+    "replace",
+    "change_me",
+    "changeme",
+    "change-me",
+    "change",
+    "your_",
+    "your-",
+    "example",
+    "placeholder",
+    "dummy",
+    "sample",
+    "xxx",
+    "todo",
+    "redacted",
+    "masked",
+)
+COMPOSE_FILE_RE = re.compile(r"^(?:docker-)?compose(?:[.-][^/]*)?\.ya?ml$")
+ENV_KEY_RE = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
+COMPOSE_VAR_RE = re.compile(
+    r"(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?:(?::[-?+]|[-?+])[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))"
+)
+WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:[\\/]")
+VOLUME_LONG_KEYS = {
+    "type",
+    "source",
+    "target",
+    "read_only",
+    "bind",
+    "volume",
+    "consistency",
+    "nocopy",
+}
+PORT_LONG_KEYS = {"target", "published", "host_ip", "protocol", "mode", "name", "app_protocol"}
 
 
 def list_files(staged_only: bool) -> list[str]:
     if staged_only:
         cmd = ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
-        res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        res = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
         if res.returncode == 0:
             return [line for line in res.stdout.splitlines() if line]
     if (ROOT / ".git").exists():
@@ -50,6 +119,7 @@ def list_files(staged_only: bool) -> list[str]:
             cwd=ROOT,
             capture_output=True,
             text=True,
+            check=False,
         )
         if res.returncode == 0:
             return [line for line in res.stdout.splitlines() if line]
@@ -84,6 +154,7 @@ def check_item_doctor() -> list[str]:
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     payload: object = None
     try:
@@ -99,12 +170,451 @@ def check_item_doctor() -> list[str]:
             issues.extend(f"item doctor: {msg}" for msg in doctor_data["issues"])
 
     ok = isinstance(payload, dict) and payload.get("ok") is True
-    if res.returncode != 0 or not ok:
-        if not issues:
-            detail = (res.stdout or res.stderr).strip()
-            suffix = f": {detail}" if detail else ""
-            issues.append(f"item.py doctor failed (rc={res.returncode}){suffix}")
+    if (res.returncode != 0 or not ok) and not issues:
+        detail = (res.stdout or res.stderr).strip()
+        suffix = f": {detail}" if detail else ""
+        issues.append(f"item.py doctor failed (rc={res.returncode}){suffix}")
     return issues
+
+
+def _is_binary_db(fp: Path, rel_posix: str) -> bool:
+    name = fp.name.lower()
+    if not name.endswith(DB_EXTENSIONS):
+        return False
+    if name in NON_DB_NAMES:
+        return False
+    if rel_posix.startswith("tests/fixtures/"):
+        return False
+    if name.endswith(".db"):
+        try:
+            if fp.stat().st_size == 0:
+                return False
+            with fp.open("rb") as fh:
+                head = fh.read(64)
+        except OSError:
+            return False
+        return head.startswith(b"SQLite format 3\x00") or b"\x00" in head
+    return True
+
+
+def _check_name_rules(rel: str, fp: Path) -> list[str]:
+    issues: list[str] = []
+    rel_posix = rel.replace("\\", "/")
+    name = fp.name
+    lowered = name.lower()
+    # env-file-committed: in Git mode list_files() scans tracked files (plus
+    # untracked non-ignored files); a local `.env` ignored by .gitignore is not
+    # reported. Without Git every existing file is scanned.
+    if lowered.startswith(".env") and not lowered.endswith(ALLOWED_ENV_SUFFIXES):
+        issues.append(f"{rel} [env-file-committed] real .env file must not be committed")
+    if _is_binary_db(fp, rel_posix):
+        issues.append(f"{rel} [binary-db-committed] database binary must not be committed")
+    return issues
+
+
+def _strip_secret_value(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        return value[1:-1].strip()
+    if value and value[0] not in "\"'":
+        return re.split(r"\s+#", value, maxsplit=1)[0].strip()
+    return value
+
+
+def _is_placeholder_secret(value: str) -> bool:
+    if not value:
+        return True
+    lowered = value.lower()
+    if any(word in lowered for word in PLACEHOLDER_WORDS):
+        return True
+    if value.startswith("<") and value.endswith(">"):
+        return True
+    if value.startswith("$"):
+        return True
+    if lowered in {"none", "null", "true", "false"}:
+        return True
+    return bool(re.match(r"^(?:os\.environ|os\.getenv|getenv\(|process\.env|ENV\[|System\.getenv)", value))
+
+
+def _plaintext_secret_issue(rel: str, lineno: int, line: str) -> str | None:
+    match = SECRET_ASSIGN_RE.match(line)
+    if not match:
+        return None
+    key = match.group(1)
+    if not any(word in key.upper() for word in SECRET_KEY_WORDS):
+        return None
+    value = _strip_secret_value(match.group(2))
+    if _is_placeholder_secret(value):
+        return None
+    return f"{rel}:{lineno} [plaintext-env-secret] hardcoded secret value for {key}"
+
+
+def _skip_plaintext_secret_scan(rel_posix: str) -> bool:
+    return rel_posix in SECRET_SCAN_SKIP_PATHS or rel_posix.startswith("tests/")
+
+
+def _is_compose_file(rel_posix: str) -> bool:
+    path = Path(rel_posix)
+    if path.parent not in (Path("."), Path("deploy")):
+        return False
+    return COMPOSE_FILE_RE.match(path.name) is not None
+
+
+def _compose_lines(text: str) -> list[tuple[int, int, str]]:
+    result: list[tuple[int, int, str]] = []
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw) - len(raw.lstrip(" "))
+        result.append((lineno, indent, raw.rstrip()))
+    return result
+
+
+def _service_blocks(
+    lines: list[tuple[int, int, str]]
+) -> list[tuple[str, list[tuple[int, int, str]]]]:
+    services_idx: int | None = None
+    for idx, (_, indent, raw) in enumerate(lines):
+        if indent == 0 and re.match(r"^services\s*:\s*(?:#.*)?$", raw.strip()):
+            services_idx = idx
+            break
+    if services_idx is None:
+        return [("<root>", lines)]
+
+    blocks: list[tuple[str, list[tuple[int, int, str]]]] = []
+    i = services_idx + 1
+    service_indent: int | None = None
+    while i < len(lines):
+        _, indent, raw = lines[i]
+        if indent == 0:
+            break
+        if service_indent is None:
+            service_indent = indent
+        if indent == service_indent and not raw.strip().startswith("- "):
+            stripped = raw.strip()
+            if ":" in stripped:
+                name = stripped.split(":", 1)[0].strip().strip("\"'")
+                j = i + 1
+                while j < len(lines) and lines[j][1] > service_indent:
+                    j += 1
+                blocks.append((name, lines[i + 1 : j]))
+                i = j
+                continue
+        i += 1
+    if not blocks:
+        blocks.append(("<root>", lines[services_idx + 1 :]))
+    return blocks
+
+
+def _find_key_block(
+    lines: list[tuple[int, int, str]], key: str
+) -> tuple[int, int, str, list[tuple[int, int, str]]] | None:
+    key_re = re.compile(rf"^{re.escape(key)}\s*:\s*(.*)$")
+    direct_indents = [indent for _, indent, raw in lines if not raw.strip().startswith("- ")]
+    if not direct_indents:
+        return None
+    base_indent = min(direct_indents)
+    for idx, (lineno, indent, raw) in enumerate(lines):
+        if indent != base_indent:
+            continue
+        match = key_re.match(raw.strip())
+        if not match:
+            continue
+        children: list[tuple[int, int, str]] = []
+        j = idx + 1
+        while j < len(lines):
+            child_indent = lines[j][1]
+            child_text = lines[j][2].strip()
+            if child_indent > indent or (child_indent == indent and child_text.startswith("- ")):
+                children.append(lines[j])
+                j += 1
+                continue
+            break
+        return lineno, indent, match.group(1).strip(), children
+    return None
+
+
+def _list_items(children: list[tuple[int, int, str]]) -> list[list[tuple[int, int, str]]]:
+    items: list[list[tuple[int, int, str]]] = []
+    item_indent: int | None = None
+    current: list[tuple[int, int, str]] = []
+    for lineno, indent, raw in children:
+        stripped = raw.strip()
+        if stripped.startswith("- ") or stripped == "-":
+            if current:
+                items.append(current)
+            item_indent = indent
+            content = stripped[2:].strip() if stripped.startswith("- ") else ""
+            current = [(lineno, indent, content)]
+        elif current and item_indent is not None and indent > item_indent:
+            current.append((lineno, indent, stripped))
+    if current:
+        items.append(current)
+    return items
+
+
+def _split_flow_parts(text: str) -> list[str]:
+    parts: list[str] = []
+    current: list[str] = []
+    depth = 0
+    quote = ""
+    for ch in text:
+        if quote:
+            current.append(ch)
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in "\"'":
+            quote = ch
+            current.append(ch)
+        elif ch in "[{":
+            depth += 1
+            current.append(ch)
+        elif ch in "]}":
+            depth = max(0, depth - 1)
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+    if current:
+        parts.append("".join(current))
+    return parts
+
+
+def _parse_mapping_item(item: list[tuple[int, int, str]]) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    if not item:
+        return fields
+    first = item[0][2].strip()
+    if first.startswith("{") and first.endswith("}"):
+        for part in _split_flow_parts(first[1:-1]):
+            if ":" in part:
+                k, v = part.split(":", 1)
+                fields[k.strip().strip("\"'")] = v.strip().strip("\"'")
+        return fields
+    for _, _, text in item:
+        if ":" not in text:
+            continue
+        k, v = text.split(":", 1)
+        fields[k.strip().strip("\"'")] = v.strip().strip("\"'")
+    return fields
+
+
+def _is_long_item(item: list[tuple[int, int, str]], keys: set[str]) -> bool:
+    first = item[0][2].strip()
+    if first.startswith("{") and first.endswith("}"):
+        return True
+    if ":" not in first:
+        return False
+    key = first.split(":", 1)[0].strip().strip("\"'")
+    return key in keys
+
+
+def _check_host_source(rel: str, lineno: int, source: str, label: str) -> list[str]:
+    cleaned = source.strip().strip("\"'")
+    if not cleaned or cleaned.startswith("$"):
+        return []
+    normalized = cleaned.replace("\\", "/")
+    parts = [part for part in normalized.split("/") if part]
+    if ".." in parts:
+        return [
+            f"{rel}:{lineno} [compose-env-parity] relative host path escapes repository: {cleaned}"
+        ]
+    if WINDOWS_ABS_RE.match(cleaned) or cleaned.startswith("~") or normalized.startswith("/"):
+        return [f"{rel}:{lineno} [compose-env-parity] unparameterized host {label} path: {cleaned}"]
+    return []
+
+
+def _find_separator(value: str) -> int:
+    depth = 0
+    for idx, ch in enumerate(value):
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth = max(0, depth - 1)
+        elif ch == ":" and depth == 0:
+            return idx
+    return -1
+
+
+def _check_volume_item(rel: str, item: list[tuple[int, int, str]]) -> list[str]:
+    lineno = item[0][0]
+    first = item[0][2].strip()
+    if _is_long_item(item, VOLUME_LONG_KEYS):
+        fields = _parse_mapping_item(item)
+        vtype = fields.get("type", "").strip().strip("\"'").lower()
+        source = fields.get("source", "")
+        if vtype and vtype != "bind":
+            return []
+        return _check_host_source(rel, lineno, source, "volume")
+    value = first.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    if not value:
+        return []
+    if WINDOWS_ABS_RE.match(value):
+        return _check_host_source(rel, lineno, value, "volume")
+    if value.startswith("$"):
+        return []
+    sep = _find_separator(value)
+    if sep == -1:
+        return []
+    return _check_host_source(rel, lineno, value[:sep].strip(), "volume")
+
+
+def _is_loopback_host(host: str) -> bool:
+    value = host.strip().strip("\"'")
+    if not value:
+        return False
+    lowered = value.lower()
+    if lowered in {"127.0.0.1", "::1", "[::1]", "localhost"}:
+        return True
+    if value.startswith("$"):
+        return True
+    return lowered.startswith("[::1]")
+
+
+def _is_loopback_port_binding(value: str) -> bool:
+    if not value:
+        return False
+    lowered = value.lower()
+    if value.startswith("$"):
+        return True
+    if lowered.startswith(("[::1]", "[0:0:0:0:0:0:0:1]")):
+        return True
+    if lowered.startswith(("127.0.0.1:", "localhost:")):
+        return True
+    if ":" in value:
+        host = value.split(":", 1)[0].strip().strip("[]").lower()
+        if host in {"127.0.0.1", "::1", "localhost"}:
+            return True
+        if host.startswith(("$", "{")):
+            return True
+    return False
+
+
+def _check_port_item(rel: str, item: list[tuple[int, int, str]]) -> list[str]:
+    lineno = item[0][0]
+    first = item[0][2].strip()
+    if _is_long_item(item, PORT_LONG_KEYS):
+        fields = _parse_mapping_item(item)
+        published = fields.get("published", "").strip().strip("\"'")
+        if not published:
+            return []
+        host_ip = fields.get("host_ip", "").strip().strip("\"'")
+        if host_ip and _is_loopback_host(host_ip):
+            return []
+        message = (
+            f"{rel}:{lineno} [compose-env-parity] "
+            f"published port is not restricted to loopback: {published}"
+        )
+        return [message]
+    value = first.strip()
+    if len(value) >= 2 and value[0] in "\"'" and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    if not value:
+        return []
+    if "/" in value:
+        value = value.split("/", 1)[0].strip()
+    if _is_loopback_port_binding(value):
+        return []
+    return [
+        f"{rel}:{lineno} [compose-env-parity] port published on non-loopback interface: {value}"
+    ]
+
+
+def _environment_entries(
+    block: tuple[int, int, str, list[tuple[int, int, str]]]
+) -> list[tuple[int, str]]:
+    lineno, _, inline, children = block
+    entries: list[tuple[int, str]] = []
+    if inline.startswith("{") and inline.endswith("}"):
+        for part in _split_flow_parts(inline[1:-1]):
+            if ":" in part:
+                key = part.split(":", 1)[0].strip().strip("\"'")
+                if key:
+                    entries.append((lineno, key))
+        return entries
+    if inline.startswith("[") and inline.endswith("]"):
+        for part in _split_flow_parts(inline[1:-1]):
+            entry = part.strip().strip("\"'")
+            if entry:
+                key = entry.split("=", 1)[0].strip().strip("\"'")
+                if key:
+                    entries.append((lineno, key))
+        return entries
+    for child_lineno, _, raw in children:
+        stripped = raw.strip()
+        if stripped.startswith("- "):
+            entry = stripped[2:].strip().strip("\"'")
+            key = entry.split("=", 1)[0].strip().strip("\"'")
+        elif ":" in stripped:
+            key = stripped.split(":", 1)[0].strip().strip("\"'")
+        else:
+            key = stripped.strip("\"'")
+        if key:
+            entries.append((child_lineno, key))
+    return entries
+
+
+def _check_compose_parity(rel: str, fp: Path, text: str) -> list[str]:
+    issues: list[str] = []
+    env_path = fp.parent / ".env.example"
+    if not env_path.is_file():
+        issues.append(f"{rel} [compose-env-parity] missing sibling .env.example")
+        return issues
+
+    declared: set[str] = set()
+    for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = ENV_KEY_RE.match(line)
+        if match:
+            declared.add(match.group(1))
+
+    lines = _compose_lines(text)
+    referenced: set[str] = set()
+    for _, _, raw in lines:
+        for match in COMPOSE_VAR_RE.finditer(raw):
+            var = match.group(1) or match.group(2)
+            if var:
+                referenced.add(var)
+    for var in sorted(referenced - declared):
+        target = "${" + var + "}"
+        issues.append(f"{rel} [compose-env-parity] {target} is not declared in {env_path.name}")
+
+    for _, service_lines in _service_blocks(lines):
+        env_file_block = _find_key_block(service_lines, "env_file")
+        env_block = _find_key_block(service_lines, "environment")
+        if env_file_block is not None and env_block is not None:
+            for lineno, key in _environment_entries(env_block):
+                if key in declared:
+                    message = (
+                        f"{rel}:{lineno} [compose-env-parity] "
+                        f"{key} duplicated between env_file and environment"
+                    )
+                    issues.append(message)
+        volume_block = _find_key_block(service_lines, "volumes")
+        if volume_block is not None:
+            for item in _list_items(volume_block[3]):
+                issues.extend(_check_volume_item(rel, item))
+        port_block = _find_key_block(service_lines, "ports")
+        if port_block is not None:
+            for item in _list_items(port_block[3]):
+                issues.extend(_check_port_item(rel, item))
+    return issues
+
+
+def _check_config_json(rel: str, text: str) -> list[str]:
+    try:
+        json.loads(text)
+    except json.JSONDecodeError as exc:
+        return [f"{rel}:{exc.lineno}:{exc.colno} [config-json] invalid JSON: {exc.msg}"]
+    return []
 
 
 def check_files(rel_files: list[str]) -> list[str]:
@@ -114,19 +624,30 @@ def check_files(rel_files: list[str]) -> list[str]:
         fp = ROOT / rel
         if not fp.is_file():
             continue
+
+        issues.extend(_check_name_rules(rel, fp))
+
         try:
             text = fp.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
 
-        if rel != SELF_PATH:
-            for lineno, line in enumerate(text.splitlines(), 1):
+        rel_posix = rel.replace("\\", "/")
+        lines = text.splitlines()
+        if rel_posix != SELF_PATH:
+            for lineno, line in enumerate(lines, 1):
                 for label, pattern in SECRET_PATTERNS:
                     if pattern.search(line):
                         issues.append(f"{rel}:{lineno} [{label}]")
+        if not _skip_plaintext_secret_scan(rel_posix):
+            for lineno, line in enumerate(lines, 1):
+                issue = _plaintext_secret_issue(rel, lineno, line)
+                if issue:
+                    issues.append(issue)
 
-        if rel.endswith(".md"):
+        if rel_posix.endswith(".md"):
             clean = FENCE_RE.sub("", text)
+            clean = INLINE_CODE_RE.sub("", clean)
             for match in LINK_RE.finditer(clean):
                 target = match.group(1)
                 if target.startswith(("http://", "https://", "mailto:", "<", "{", "$")):
@@ -139,6 +660,10 @@ def check_files(rel_files: list[str]) -> list[str]:
                     continue
                 if not resolved.exists():
                     issues.append(f"{rel}: broken relative link -> {target}")
+        if _is_compose_file(rel_posix):
+            issues.extend(_check_compose_parity(rel, fp, text))
+        if rel_posix.startswith("config/") and rel_posix.endswith(".json"):
+            issues.extend(_check_config_json(rel, text))
     return issues
 
 
