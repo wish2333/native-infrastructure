@@ -4,7 +4,8 @@
 支撑 sops/session-archive.md 的周期分析闭环：
   1. record-cycle / list-cycles: 在 state/cycles.json 登记具名归档周期，区分
      正式周期归档（periodic）、首次全量（initial）、新源历史回溯（backfill）
-     与脚本调试/迁移重跑（maintenance）。
+     与脚本调试/迁移重跑（maintenance）。正式 periodic 关账须经人工确认并显式
+     传入 --confirm-close；日常增量刷新禁止运行 record-cycle。
   2. audit: 按周期日期窗口盘点归档，拆分「周期内新增」与「跨周期回溯」，
      识别自动化噪声存根、Gemini 分叉共享前缀与 _No content_ 空回复。
   3. normalize-manual: 将手动导出的 Markdown / 含图 .zip 会话标准化为带最小
@@ -171,6 +172,14 @@ def _latest_cycle_baseline(state_dir: Path) -> tuple[str, str, str]:
 
 
 def _cmd_record_cycle(args: argparse.Namespace, archive_dir: Path, state_dir: Path) -> int:
+    if args.kind == "periodic" and not args.confirm_close and not args.dry_run:
+        print(
+            "error: 正式周期（periodic）关账必须经人工确认并显式传入 --confirm-close；"
+            "日常增量刷新禁止运行 record-cycle",
+            file=sys.stderr,
+        )
+        return 2
+
     ledger_path = state_dir / "cycles.json"
     if ledger_path.is_file():
         data = json.loads(ledger_path.read_text(encoding="utf-8"))
@@ -524,6 +533,11 @@ def main() -> int:
     p_rec.add_argument("--note", default="", help="批次说明")
     p_rec.add_argument("--snapshot-counts", action="store_true", help="同时快照各源当前文件与消息数")
     p_rec.add_argument("--dry-run", action="store_true", help="仅预览不落盘")
+    p_rec.add_argument(
+        "--confirm-close",
+        action="store_true",
+        help="确认关闭正式周期；仅在人类明确要求关账时传入",
+    )
 
     p_list = sub.add_parser("list-cycles", help="列出已登记的归档周期台账")
     add_path_args(p_list)

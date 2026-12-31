@@ -22,6 +22,8 @@ origin: adapted
 
 ## 导出
 
+日常增量刷新只执行以下步骤 1–3，严禁顺手运行 `cycle_audit.py record-cycle` 关账；正式周期关账仅在人类 owner 明确要求后执行（见下方「周期分析与规则晋升闭环」第 4 步）。
+
 1. 运行增量刷新（逐源导出上游 + Hermes、Orca Bot 与 subagent 会话；加 `--snapshot-bots` 可选追加本机 Orca Bot 配置快照）：
    ```bash
    python3 scripts/session-archive/refresh_archive.py --snapshot-bots
@@ -39,11 +41,6 @@ origin: adapted
    python3 scripts/session-archive/cycle_audit.py normalize-manual <raw_dir_or_file> \
      --date <YYYY-MM-DD> --batch-name <batch> \
      --move-raw-to <ai_home>/.local/session-archive/raw-manual/<batch>
-   ```
-4. 正式周期归档收尾（**必做，放在手动源标准化之后**）：在 `<state_dir>/cycles.json` 登记具名周期快照（同时记录 `captured_at` 与 `closed_at`，区分 `periodic`、`initial`、`backfill`、`maintenance`），并同步更新 `<ai_home>/.local/session-archive/index.md`：
-   ```bash
-   python3 scripts/session-archive/cycle_audit.py record-cycle <YYYY-MM-DD> \
-     --kind periodic --period-start <YYYY-MM-DD> --period-end <YYYY-MM-DD> --snapshot-counts
    ```
 
 ## 检索
@@ -64,7 +61,7 @@ origin: adapted
 
 ## 周期分析与规则晋升闭环
 
-每轮正式周期归档后按以下顺序收口（`record-cycle` 必须放在最后，确保 `cycles.json` 的收尾水位与快照覆盖全部自动与手动文件）：
+每轮正式周期归档后按以下顺序收口（`record-cycle` 必须放在最后且经人工确认，确保 `cycles.json` 的收尾水位与快照覆盖全部自动与手动文件）：
 
 1. **自动刷新**：运行 `refresh_archive.py --snapshot-bots`（`cherry_studio` 默认跳过），核对末尾输出的非受管/手工变动提示，确认没有漏登的手工落盘文件。
 2. **手动源标准化入库**：若有手动导出，运行 `cycle_audit.py normalize-manual` 写入 `archive/manual-chats/<batch>/`，并用 `--move-raw-to <ai_home>/.local/session-archive/raw-manual/<batch>` 将原始 `.md`/`.zip` 移出 `archive/`（不留在 `archive/` 下双存），核查分叉共享前缀与 `_No content_` 空回复。
@@ -73,10 +70,10 @@ origin: adapted
    python3 scripts/session-archive/cycle_audit.py audit --since-last-cycle --since <起> --until <止>
    ```
    确认 `unnormalized == 0`（无日期/无 frontmatter 文件与 `archive/` 下原始投放目录必须归零）；跨源镜像（如 Orca 与底层执行器双源重复）由人工按 `session_id`/日期复核高体量会话，`audit` 不自动剔除跨源镜像。`backfill` 桶单列水位之后修改的旧日期文件（可能是历史回溯或旧线程续聊），人工核验归属。
-4. **周期收尾落账**：最后执行
+4. **周期收尾落账（人工触发）**：仅在人类 owner 显式要求「关闭本周期 / 关账」后执行，日常增量刷新禁止运行；`periodic` 缺少 `--confirm-close` 会以退出码 `2` 拒绝写入。命令在 `<state_dir>/cycles.json` 登记具名周期快照（同时记录 `captured_at` 与 `closed_at`，区分 `periodic`、`initial`、`backfill`、`maintenance`）：
    ```bash
    python3 scripts/session-archive/cycle_audit.py record-cycle <id> \
-     --kind periodic --period-start <起> --period-end <止> --snapshot-counts
+     --kind periodic --period-start <起> --period-end <止> --snapshot-counts --confirm-close
    ```
    并同步更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。若本周期尚未闭环则暂不落账，待人工触发闭环后再登记。
 5. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），并遵守 3 条硬约束：
