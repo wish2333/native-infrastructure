@@ -23,6 +23,9 @@ stacks:
 {% if use_hybrid_bridge %}
   - hybrid-bridge
 {% endif %}
+{% if use_docker_companion %}
+  - docker-companion
+{% endif %}
 
 # 对外可引用的已验证资产入口（横向 Bot 只读已验收资产，不直接翻源码）
 public_assets:
@@ -39,6 +42,12 @@ deployment:
   url: ""             # 正式线上地址（未上线留空）
   provider: ""        # netlify | vercel | github-pages | none
   status: "local"     # local | staging | live | archived
+{% if use_docker_companion %}
+  # docker-companion：deploy/ 下的 compose/.env.example 由 verify_companion.py 校验
+  companion:
+    type: "docker-companion"
+    deploy_mode: "{{ companion_deploy_mode }}"
+{% endif %}
 
 # 公开边界（对外宣传与跨 Bot 交接必须遵守）
 public_boundary:

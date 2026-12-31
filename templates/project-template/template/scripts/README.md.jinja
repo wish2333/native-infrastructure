@@ -78,3 +78,17 @@ python3 scripts/item.py snapshot --json
 - 任意子命令追加 `--json` 均返回统一结构：`{"ok": bool, "command": str, "data": ..., "error": str | null}`。
 - 确定性退出码：`0`（成功；`snapshot` 恒为 0）、`1`（未找到或 `doctor` 发现问题）、`2`（参数或格式校验失败）。
 - `snapshot --json` 的 `data` 包含 `git`（分支、短 HEAD、脏文件、origin、ahead/behind、worktrees）、`items`（活跃工作包与 doctor 状态）、`latest_record` 与 `project_yaml_exists`。
+{% if use_docker_companion %}
+
+## 3. 伴生服务校验：`verify_companion.py`
+
+校验 `deploy/docker-compose.yml` 与同目录 `.env.example` 的变量对齐、manifest 必填键、占位凭据、`env_file:` 下的重复声明、宿主机绑定路径与回环端口；按 manifest 通过 SSH 核对本地与远端受控文件 SHA-256（远端优先 `sha256sum`，无则回退 `shasum -a 256`）：
+
+```bash
+python3 scripts/verify_companion.py --check-env
+python3 scripts/verify_companion.py --check-remote \
+  --manifest deploy/companion-manifest.example.json --dry-run
+```
+
+必填键由 manifest 的 `required_env_keys` 提供（默认读取 `deploy/companion-manifest.json`，不存在时回退 `deploy/companion-manifest.example.json`）；退出码：`0` 通过，`1` 本地 env/compose 校验失败，`2` manifest 缺失/非法或远端文件/哈希不一致。
+{% endif %}

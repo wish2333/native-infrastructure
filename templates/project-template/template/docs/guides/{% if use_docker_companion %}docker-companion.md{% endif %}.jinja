@@ -1,0 +1,47 @@
+# Docker 伴生服务指南（`docker-companion` 叠加包）
+
+> 面向「本地代码仓 + 远端/本机 Docker 伴生服务」的通用约定。部署模式：`{{ companion_deploy_mode }}`。本文件只保留不可自动化的高杠杆约定。
+
+## 1. 六条硬约定
+
+1. **环境变量对齐**：`deploy/docker-compose.yml` 中全部 `${VAR}`、`${VAR:-default}`、`${VAR-default}`、`${VAR:?err}`、`${VAR?err}` 引用必须在 `deploy/.env.example` 声明；manifest 的 `required_env_keys` 必须全部出现在环境模板中。存在 `env_file:` 时，禁止在 `environment:` 重复声明环境模板已有键。
+2. **端口只绑定回环**：发布端口使用 `127.0.0.1:`、`[::1]:` 或参数化绑定（如 `${BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080`）。单值短语法 `- "8080"`、`- "8080:8080"`、`0.0.0.0:` 与长语法缺少 `host_ip: 127.0.0.1` / `::1` 均会被门禁拦截。
+3. **宿主机卷路径参数化**：数据卷使用参数化根目录（如 `${DATA_ROOT:-/srv/{{ project_slug }}}/data:/data`）或仓内相对路径；禁止硬编码绝对宿主机路径、Windows 盘符路径与 `..` 越界绑定。
+4. **Manifest 驱动校验**：复制 `deploy/companion-manifest.example.json` 为 `deploy/companion-manifest.json` 并填写真实 `host` 与 `remote_root`；`required_env_keys` 决定必填环境键，`files[]` 提供本地/远端受控文件映射。`--check-remote` 优先使用远端 `sha256sum`，缺失时回退 `shasum -a 256`（兼容 Linux 与 macOS），支持 `--dry-run` 离线预演。
+5. **真实 `.env` 与 manifest 不入仓**：仓库只保留占位符模板 `deploy/.env.example` 与 `deploy/companion-manifest.example.json`；真实 `deploy/.env` 仅在运行宿主保存并执行 `chmod 600`，真实 `deploy/companion-manifest.json` 已被 `.gitignore` 忽略。`check_repo.py` 的 `env-file-committed`、`plaintext-env-secret`、`binary-db-committed`、`compose-env-parity` 是本约定的双保险。
+6. **本地与远端核验闭环**：每次改动后先跑本地 `--check-env` 与仓库门禁，再用 `--check-remote --dry-run` 预演，最后对真实 manifest 执行远端哈希核对；远端文件只允许由本机单向同步，禁止在远端热改。
+
+## 2. 关键文件
+
+- `deploy/docker-compose.yml`：通用占位服务编排（示例镜像 `example/service:latest`、`env_file: [.env]`）。
+- `deploy/.env.example`：环境变量模板，所有凭据位使用明确占位值。
+- `deploy/companion-manifest.example.json`：manifest 示例；真实清单 `deploy/companion-manifest.json` 不入 Git。
+- `scripts/verify_companion.py`：伴生服务环境对齐与远端哈希校验脚本。
+
+## 3. 常用核验命令
+
+```bash
+# 1. 校验 compose 与 .env.example 的变量对齐、必填键、占位符、重复声明、路径与回环端口
+python3 scripts/verify_companion.py --check-env
+
+# 2. 校验指定环境文件
+python3 scripts/verify_companion.py --check-env --env-file deploy/.env.example
+
+# 3. 按示例 manifest 离线预演远端哈希核对（不发起 SSH）
+python3 scripts/verify_companion.py --check-remote \
+  --manifest deploy/companion-manifest.example.json --dry-run
+
+# 4. 按真实 manifest 核对远端受控文件 SHA-256
+python3 scripts/verify_companion.py --check-remote --manifest deploy/companion-manifest.json
+
+# 5. 仓库全量门禁（发版与签收清场必跑）
+python3 scripts/check_repo.py --with-doctor
+```
+
+## 4. 退出码契约
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 全部校验通过 |
+| `1` | 本地 env/compose 校验失败（缺必填键、未声明变量、重复声明、非回环端口、明文非占位凭据、宿主机路径违规等） |
+| `2` | manifest 缺失或非法、远端 SSH 失败、远端文件缺失或哈希不一致 |

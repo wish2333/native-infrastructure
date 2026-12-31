@@ -63,3 +63,17 @@ use_hybrid_bridge:
   help: "启用前后端桌面桥接（PyWebView / Electron）叠加包？"
   default: false
   when: "{{ use_python and use_ts_web }}"
+
+use_docker_companion:
+  type: bool
+  help: "启用 Docker 伴生服务叠加包？"
+  default: false
+
+companion_deploy_mode:
+  type: str
+  help: "伴生服务运行位置（remote-ssh=远端 NAS/服务器，local-docker=本机 Docker）"
+  choices:
+    - remote-ssh
+    - local-docker
+  default: remote-ssh
+  when: "{{ use_docker_companion }}"

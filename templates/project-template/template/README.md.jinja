@@ -19,5 +19,9 @@
 - `AGENTS.md` — 面向 AI Agent 的极简入口与验证合同。
 - `PROJECT.yaml` — 项目对外名片、仓库/部署慢变元数据与公开边界。
 - `docs/guides/` — 本项目语言栈开发指南。
+{% if use_docker_companion %}
+- `docs/guides/docker-companion.md` — Docker 伴生服务六条硬约定、manifest 与本地/远端核验命令。
+- `deploy/` — compose、`.env.example` 与 `companion-manifest.example.json`；`scripts/verify_companion.py` 提供环境对齐与远端 SHA-256 校验。
+{% endif %}
 - `docs/records/` — 按版本记录的 `PRD → 设计 → 执行 → 验收 → Release Note`。
 - `docs/postmortem/` — 事故复盘与防回归索引。
