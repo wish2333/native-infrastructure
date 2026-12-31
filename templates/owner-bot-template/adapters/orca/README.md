@@ -79,7 +79,7 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 | `MEMORY.md` | `<bot-home>/MEMORY.md` | 由 Orca 托管，**不要整文件覆盖**；新增条目在第 4 步让 Bot 写入（或按 `orca bot memory --help` 维护），每行一条、带 `YYYY-MM-DD`、维持 ≤ 3 KB、零密钥；删改单行必须用 `orca bot memory forget --fact '<该行原文>'`，直接手改会在回合结束后被还原；外部 Agent 的跨 Bot 结论优先发代理消息或写 `memory/<topic>.md`，禁止无检索直接追加 |
 | `memory/orchestration.md` | `<bot-home>/memory/orchestration.md` | 按模板原样保留（包含通用角色分层、三级分级下沉、4 项派发首段与第 4 关清场流程；宿主专有防呆见下节），须与模板 SHA-256 精确一致，勿手改同步副本 |
 | `memory/project-overview.md` | `<bot-home>/memory/<project-slug>-overview.md` | 慢变定位卡模板（硬预算 **≤ 50 行 / 2.5 KB**）；可先拷入 `<bot-home>/memory/project-overview.md` 供第 4 步参照，生成 `<project-slug>-overview.md` 后删除占位模板；只写慢变事实与负约束，动态现状用 `item.py snapshot` 现场探测，严禁手抄 |
-| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（第 1 档轻量档 / 第 2 档失败重试 / 第 3 档重模型）的 Agent 运行时映射、4 项派发首段与 5 条宿主防呆口径（见下方小节） |
+| —（宿主运行态映射） | `<bot-home>/memory/host-runtime.md` | 仅留在宿主 Bot Home，按本机 `orca agent models` 填写三级分级下沉（第 1 档轻量档 / 第 2 档失败重试 / 第 3 档重模型）的 Agent 运行时映射、4 项派发首段、聊天窗口分流规则与 5 条宿主防呆口径（见下方小节） |
 | `agent-card.yaml` | `<bot-home>/agent-card.yaml` | 填写 `id`、`name`、`mission` 与 `project_manifest`（指向项目仓 `PROJECT.yaml`）；Orca 不生成此文件；指针过期属于自主可逆维护，直接同步并在回复末带过 |
 | `TERMINOLOGY.md` | `<bot-home>/TERMINOLOGY.md` | 按模板保留 |
 | `protocol/` | `<bot-home>/protocol/` | Orca 已有原生代理消息/移交（`mail` / `handoff`），仅在确需跨宿主本地文件信封时再复制 |
@@ -95,6 +95,19 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 4. **模型刹车力与权限半径匹配**：直接持有主仓库、远端仓库或外部部署写权限的主控 Bot，固定使用强模型运行时；轻量快模型仅承担隔离工作树内的窄边界工作者（Worker）。本机实际档位映射写入 `<bot-home>/memory/host-runtime.md`，不硬编码进公开模板。
 5. **并行助手与 `subagent` 防继承护栏**：大块多文件盘点、批量核验、采图或分片取证，派第 1 档轻量工作者（或在任务书正文显式授权主责/监工启动第 1 档轻量 helper 工作者）；重模型宿主内仅极轻单轮局部检索偶用 `subagent`，且必须显式指定中档模型、禁止默认继承重模型，不替代第 1 档工作者；轻量宿主自身已是轻量档，内部按需自用。
 
+### 聊天窗口分流（Home 主聊天 vs 独立聊天窗口）
+
+窗口分流与 [`../../README.md`](../../README.md) 的 Bot 命名约定一致，按 `agent-card.yaml` 的 `kind` 决定：
+
+- **`project-owner`（`<项目名>负责人`）**：默认不强制切窗，留在 Home 主聊天推进；单仓同时承接日常运行与长期研发双线时，可在该 Bot 的 `SOUL.md` 显式加开独立聊天窗口分流例外。
+- **`domain-owner`（`<领域/主机名>运维`、`<领域/主机名>管理`）**：默认启用 Home 主聊天与独立聊天窗口分流：
+  - **Home 主聊天**：日常轻巡检、快速问答、状态查看、路由分流；
+  - **独立聊天窗口（`--chat new`）**：满足立项条件（仓库改动、专项方案设计、多步交付、长周期调查）的项目制/专题任务。
+
+**触发动作**：启用窗口分流的 Bot 在 Home 主聊天收到此类项目制/专题任务时，在提醒的同时直接另开独立聊天窗口交接，由新窗口建立 Orca 事项（`orca bot item add`）推进，并在 Home 主聊天回复一行跳转说明。这样可避免执行任务缺少 Orca 事项，或长任务污染主聊天上下文。
+
+另开独立聊天窗口的命令：`orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'`。`--chat new` 会用 `--subject` 生成新聊天的标题。
+
 ### 常用 Orca 派发命令
 
 - 启动工作者：`orca orchestration worker-start --worktree <selector|new-child> [--repo <selector>] --agent <agent> [--model <id>] [--item <n>] --task-title '<角色·标题>' --spec-file <BRIEF路径>`
@@ -104,7 +117,7 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 
 ### 补写本机分级下沉映射（`<bot-home>/memory/host-runtime.md`）
 
-先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型；示例模板如下（同步收口 4 项派发首段与上述 5 条宿主防呆）：
+先在本机运行 `orca agent models`（或查看 Orca 设置中的可用 Agent 运行时与模型），在 `<bot-home>/memory/host-runtime.md` 落盘本机三级分级下沉映射，禁止以主观“稍有难度”跳过第 1 档或默认直上重模型；示例模板如下（同步收口 4 项派发首段、聊天窗口分流规则与上述 5 条宿主防呆）：
 
 ```markdown
 # Orca 本机 Agent 运行时与三级分级下沉映射
@@ -127,6 +140,13 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 3. **跨 Bot `handoff` 防唤醒**：不群发 `handoff` 同步配置或状态；只有需对方真正接手任务时才发 `handoff`。
 4. **模型刹车力与权限半径匹配**：持有主仓库、远端仓库或外部部署写权限的主控 Bot 固定用强模型运行时；轻量快模型只承担隔离工作树内的窄边界工作者。
 5. **并行助手与 `subagent` 防继承护栏**：大块盘点/核验/采图/分片取证派第 1 档轻量工作者（或任务书正文显式授权第 1 档轻量 helper 工作者）；重模型宿主内仅极轻单轮局部检索偶用 `subagent`，须显式指定中档模型、禁止默认继承重模型；轻量宿主内部按需自用。
+
+## 聊天窗口分流
+- **`project-owner`（`<项目名>负责人`）**：默认留在 Home 主聊天推进，不强制切窗；单仓同时承接日常运行与长期研发双线时，在本 Bot `SOUL.md` 显式写明独立聊天窗口分流例外。
+- **`domain-owner`（`<领域/主机名>运维`、`<领域/主机名>管理`）**：默认启用 Home 主聊天与独立聊天窗口分流。
+  - **Home 主聊天**：日常轻巡检、快速问答、状态查看、路由分流。
+  - **独立聊天窗口（`--chat new`）**：满足立项条件（仓库改动、专项方案设计、多步交付、长周期调查）的项目制/专题任务。
+- **触发动作**：在 Home 主聊天收到此类项目制/专题任务时，在提醒的同时执行 `orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'` 另开独立聊天窗口交接，由新窗口 `orca bot item add` 立项并推进，Home 主聊天只回复一行跳转说明。
 
 ## 可选本机外部通道（按需填写，无则省略）
 - 若本机启用了桌面端对话桥、高分生图等外部通道，只在此登记简短指针（适用场景、队列并发/串行边界、是否回读与已知限制），完整操作手册集中放本机私有文档单一事实源，不在多只 Bot 重复复制，也不写入公开模板。
@@ -165,7 +185,7 @@ python3 scripts/audit_orca_bots.py --bot <bot-name>
 - 新建 Bot 的对话能正常响应，并只读跑通项目门禁。
 - `python3 scripts/audit_orca_bots.py --bot <bot-name>` 退出码为 0：`MEMORY.md` 在 3 KB 内且无重复/断链，`SOUL.md` 无 `origin: original` 残留与未替换占位符，`memory/orchestration.md` 与模板 SHA-256 一致，基础文件与 `agent-card.yaml` 的 `project_manifest` 指针存在，慢变定位卡 ≤ 50 行 / 2.5 KB 且无断链。
 - `<bot-home>/memory/<project-slug>-overview.md` 已生成为慢变定位卡（≤ 50 行 / 2.5 KB，无残留 `project-overview.md` 占位模板），`<bot-home>/memory/host-runtime.md` 已按本机可用模型填好三级分级下沉映射，`MEMORY.md` 有对应索引与派发规则入口且 ≤ 3 KB。
-- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、4 项派发首段与 5 条宿主防呆口径（见「Orca 宿主专有边界与代际防呆」），核对与仓库实际输出及规范一致。
+- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、4 项派发首段、聊天窗口分流规则与 5 条宿主防呆口径（见「Orca 宿主专有边界与代际防呆」），核对与仓库实际输出及规范一致。
 - 项目仓 `git status` 干净，说明 Bot 没有直接改仓内文件。
 
 需要调整默认 agent/model/effort 时：
