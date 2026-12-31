@@ -223,6 +223,96 @@ class CycleAuditTests(unittest.TestCase):
             self.assertTrue((move_dir / "plan_doc.md").is_file())
 
 
+class RecordCycleGuardTests(unittest.TestCase):
+    def run_record(
+        self,
+        archive: Path,
+        state: Path,
+        *extra: str,
+        cycle_id: str = "2026-12-31",
+    ) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(CYCLE_AUDIT),
+                "record-cycle",
+                cycle_id,
+                "--archive-dir",
+                str(archive),
+                "--state-dir",
+                str(state),
+                *extra,
+            ],
+            capture_output=True,
+            text=True,
+        )
+
+    def test_periodic_without_confirm_close_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            state = root / "state"
+            state.mkdir(parents=True)
+            ledger = state / "cycles.json"
+            original = json.dumps({"schema_version": 1, "cycles": []}, indent=2) + "\n"
+            ledger.write_text(original, encoding="utf-8")
+            res = self.run_record(archive, state, "--kind", "periodic")
+            self.assertEqual(res.returncode, 2)
+            self.assertIn("--confirm-close", res.stderr)
+            self.assertIn("record-cycle", res.stderr)
+            self.assertEqual(ledger.read_text(encoding="utf-8"), original)
+
+    def test_periodic_with_confirm_close_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            state = root / "state"
+            res = self.run_record(
+                archive,
+                state,
+                "--kind",
+                "periodic",
+                "--period-start",
+                "2026-12-24",
+                "--period-end",
+                "2026-12-31",
+                "--snapshot-counts",
+                "--confirm-close",
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            data = json.loads((state / "cycles.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(data["cycles"]), 1)
+            entry = data["cycles"][0]
+            self.assertEqual(entry["cycle_id"], "2026-12-31")
+            self.assertEqual(entry["kind"], "periodic")
+            self.assertEqual(entry["period_start"], "2026-12-24")
+            self.assertEqual(entry["period_end"], "2026-12-31")
+            self.assertTrue(entry["closed_at"])
+            self.assertIn("sources_snapshot", entry)
+
+    def test_periodic_dry_run_without_confirm_close_previews_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            state = root / "state"
+            res = self.run_record(archive, state, "--kind", "periodic", "--dry-run")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            entry = json.loads(res.stdout)
+            self.assertEqual(entry["kind"], "periodic")
+            self.assertFalse((state / "cycles.json").exists())
+
+    def test_non_periodic_kinds_do_not_require_confirm_close(self) -> None:
+        for kind in ("initial", "backfill", "maintenance"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                archive = root / "archive"
+                state = root / "state"
+                res = self.run_record(archive, state, "--kind", kind)
+                self.assertEqual(res.returncode, 0, res.stderr)
+                data = json.loads((state / "cycles.json").read_text(encoding="utf-8"))
+                self.assertEqual(data["cycles"][0]["kind"], kind)
+
+
 class RefreshNoticeTests(unittest.TestCase):
     def test_report_unmanaged_changes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

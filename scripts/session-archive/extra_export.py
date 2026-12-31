@@ -10,8 +10,8 @@ Covers:
 
 Output uses the upstream Markdown layout and adds optional frontmatter fields
 (`origin`, `parent_session_id`, `delegation_depth`, `agent_preset`, `agent_label`,
-`agent_name`, `agent_id`). State lives in a separate JSON file so the upstream
-exporter's state is never touched.
+`agent_name`, `agent_id`, `bot_default_agent`). State lives in a separate JSON file
+so the upstream exporter's state is never touched.
 """
 from __future__ import annotations
 
@@ -345,6 +345,23 @@ def _orca_bot_chats(orca_cli: str, bot_name: str) -> list[dict[str, Any]]:
     return [chat for chat in chats if isinstance(chat, dict) and chat.get("id")]
 
 
+def _orca_session_records(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Load per-session runtime identity records; tolerate missing table or rows."""
+    try:
+        rows = conn.execute("SELECT session_id, record_json FROM agent_session_records").fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    records: dict[str, dict[str, Any]] = {}
+    for session_id, raw in rows:
+        try:
+            data = json.loads(raw)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(data, dict):
+            records[str(session_id)] = data
+    return records
+
+
 def _orca_message_text(payload: Any) -> tuple[str, int | None]:
     if not isinstance(payload, dict):
         return "", None
@@ -465,6 +482,7 @@ def export_orca(
                 shutil.copy2(sidecar, Path(str(snapshot) + suffix))
         conn = sqlite3.connect(str(snapshot))
         try:
+            session_records = _orca_session_records(conn)
             for bot_name, bot_id, agent, bot_dir in bots:
                 try:
                     chats = _orca_bot_chats(cli, bot_name)
@@ -474,6 +492,17 @@ def export_orca(
                 for chat in chats:
                     summary["scanned"] += 1
                     chat_id = str(chat["id"])
+                    session_record = session_records.get(chat_id) or {}
+                    raw_provider = session_record.get("provider")
+                    actual_agent = (
+                        raw_provider.strip()
+                        if isinstance(raw_provider, str) and raw_provider.strip()
+                        else agent
+                    )
+                    options = session_record.get("options")
+                    raw_model = options.get("model") if isinstance(options, dict) else None
+                    model = raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else ""
+                    models_used = [model] if model else []
                     rows = conn.execute(
                         "SELECT ordinal, message_role, payload_json, context_clear FROM journal_items "
                         "WHERE session_id = ? AND hidden = 0 AND ("
@@ -537,9 +566,11 @@ def export_orca(
                     extras_common = {
                         "bot_name": bot_name,
                         "bot_id": bot_id,
-                        "agent": agent,
+                        "agent": actual_agent,
                         "chat_title": chat_title,
                     }
+                    if actual_agent != agent and agent:
+                        extras_common["bot_default_agent"] = agent
                     if split_mode:
                         # Bot Home / main chats are long-lived: archive only new messages
                         # as immutable per-day chunk files instead of rewriting one growing file.
@@ -587,6 +618,7 @@ def export_orca(
                                 date=day,
                                 messages=day_messages,
                                 project_directory=str(bot_dir),
+                                models_used=models_used,
                             )
                             extras = {
                                 **extras_common,
@@ -636,6 +668,7 @@ def export_orca(
                         date=fallback_date,
                         messages=messages,
                         project_directory=str(bot_dir),
+                        models_used=models_used,
                     )
                     extras = {
                         **extras_common,

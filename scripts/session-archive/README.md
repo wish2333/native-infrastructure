@@ -54,10 +54,12 @@ python3 scripts/session-archive/cycle_audit.py normalize-manual <raw_dir_or_file
 python3 scripts/session-archive/cycle_audit.py audit --since-last-cycle \
   --since <YYYY-MM-DD> --until <YYYY-MM-DD>
 
-# 4. 最后登记周期台账（记录 captured_at / closed_at，并跳过 raw-manual 与冷归档后计数）
+# 4. 最后登记周期台账（仅在人类 owner 明确要求关账时执行；记录 captured_at / closed_at，并跳过 raw-manual 与冷归档后计数）
 python3 scripts/session-archive/cycle_audit.py record-cycle <id> \
-  --kind periodic --period-start <YYYY-MM-DD> --period-end <YYYY-MM-DD> --snapshot-counts
+  --kind periodic --period-start <YYYY-MM-DD> --period-end <YYYY-MM-DD> --snapshot-counts --confirm-close
 ```
+
+`record-cycle` 的 `periodic` 类型缺少 `--confirm-close` 会以退出码 2 拒绝写入（`initial` / `backfill` / `maintenance` 与 `--dry-run` 不受阻塞）；日常增量刷新禁止运行 `record-cycle`。
 
 `audit` 与 `record-cycle` 均支持在子命令前后传 `--archive-dir` / `--state-dir`。`audit` 的 `unnormalized` 桶列出无 `date` frontmatter 且非 `YYYYMMDD_` 命名的 `.md`，以及 `archive/<原始投放子目录>/`（如 `gemini/`）下的 `.md`/`.zip`，不会静默计入 `in_period`。
 
