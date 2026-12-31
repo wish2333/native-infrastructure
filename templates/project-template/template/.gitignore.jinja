@@ -11,6 +11,20 @@ Thumbs.db
 !.scratch/BRIEF.TEMPLATE.md
 !.scratch/ITEM.TEMPLATE.md
 !.scratch/SPEC.TEMPLATE.md
+
+# Local databases & machine-specific config overrides
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+!tests/fixtures/*.sqlite
+!tests/fixtures/*.sqlite3
+!tests/fixtures/*.db
+config/*.local.json
 {% if use_python %}
 
 # Python

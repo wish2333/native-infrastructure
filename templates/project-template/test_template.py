@@ -4,13 +4,17 @@
 Renders 5 representative stack combinations into a temporary directory, then:
 1. Verifies expected stack files exist (and unselected stack files do NOT exist).
 2. Verifies `PROJECT.yaml` slow-change blocks and `item.py snapshot --json` output.
-3. Runs each rendered project's `scripts/check_repo.py --with-doctor` gate (including orphan detection).
+3. Runs each rendered project's `scripts/check_repo.py --with-doctor` gate (including orphan detection)
+   and checks the rendered gate script parses with Python 3.9 grammar.
 4. Tests each rendered `.githooks/commit-msg` against both a valid and an invalid commit message.
+5. Probes the universal gates (markdown code links, env-file, plaintext secret, binary DB,
+   compose env parity and config JSON syntax) with temporary counterexamples and positive fixtures.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 import shutil
@@ -169,6 +173,16 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
         if block not in project_yaml:
             issues.append(f"[{case}] PROJECT.yaml missing slow-change block: {block}")
 
+    gate_script = root / "scripts" / "check_repo.py"
+    try:
+        ast.parse(
+            gate_script.read_text(encoding="utf-8"),
+            filename=str(gate_script),
+            feature_version=(3, 9),
+        )
+    except SyntaxError as exc:
+        issues.append(f"[{case}] rendered scripts/check_repo.py fails Python 3.9 ast.parse: {exc}")
+
     res = subprocess.run(
         [sys.executable, "scripts/check_repo.py"],
         cwd=root,
@@ -318,8 +332,324 @@ def verify_case(ctx: dict[str, object], root: Path) -> list[str]:
     return issues
 
 
+def _run_check_repo(root: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "scripts/check_repo.py"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+
+
+def _write_files(root: Path, files: dict[str, object]) -> None:
+    for rel, content in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(str(content), encoding="utf-8")
+
+
+def _compose_text(service_extra: str) -> str:
+    body = "services:\n  app:\n    image: example/app:latest\n"
+    if service_extra:
+        body += service_extra
+        if not body.endswith("\n"):
+            body += "\n"
+    return body
+
+
+def check_gate_probes(base_root: Path, work_root: Path) -> list[str]:
+    issues: list[str] = []
+    base_res = _run_check_repo(base_root)
+    if base_res.returncode != 0:
+        return [f"[gates] base rendered project failed check_repo.py: {base_res.stdout} {base_res.stderr}"]
+
+    work_root.mkdir(parents=True, exist_ok=True)
+
+    def probe(
+        name: str,
+        files: dict[str, object],
+        expect_rc: int,
+        contains: tuple[str, ...] = (),
+        excludes: tuple[str, ...] = (),
+        regexes: tuple[str, ...] = (),
+    ) -> None:
+        root = work_root / name
+        shutil.copytree(base_root, root)
+        _write_files(root, files)
+        res = _run_check_repo(root)
+        output = res.stdout + res.stderr
+        if res.returncode != expect_rc:
+            issues.append(f"[gates/{name}] expected rc={expect_rc}, got {res.returncode}: {output.strip()}")
+        for snippet in contains:
+            if snippet not in output:
+                issues.append(f"[gates/{name}] expected output containing {snippet!r}: {output.strip()}")
+        for snippet in excludes:
+            if snippet in output:
+                issues.append(f"[gates/{name}] unexpected output containing {snippet!r}: {output.strip()}")
+        for pattern in regexes:
+            if not re.search(pattern, output):
+                issues.append(f"[gates/{name}] expected output matching /{pattern}/: {output.strip()}")
+
+    gitignore_text = (base_root / ".gitignore").read_text(encoding="utf-8")
+    for pattern in (
+        "*.sqlite",
+        "*.sqlite3",
+        "*.db",
+        "*.sqlite3-wal",
+        "*.sqlite3-shm",
+        "*.db-wal",
+        "*.db-shm",
+        "*.db-journal",
+        "!tests/fixtures/*.sqlite",
+        "!tests/fixtures/*.sqlite3",
+        "!tests/fixtures/*.db",
+        "config/*.local.json",
+    ):
+        if pattern not in gitignore_text:
+            issues.append(f"[gates/gitignore] missing pattern {pattern!r}")
+
+    code_links_md = "\n".join(
+        [
+            "# Code Links",
+            "",
+            "Fenced block:",
+            "",
+            "```markdown",
+            "[missing-fenced](missing-fenced.md)",
+            "```",
+            "",
+            "Inline code: `[missing-inline](missing-inline.md)`.",
+            "",
+        ]
+    )
+    probe("markdown-code-links-ok", {"docs/code-links.md": code_links_md}, 0)
+
+    mixed_links_md = "\n".join(
+        [
+            "# Mixed Links",
+            "",
+            "```text",
+            "[missing-fenced](missing-fenced.md)",
+            "```",
+            "",
+            "Inline `[missing-inline](missing-inline.md)` and real [broken](missing-target.md).",
+            "",
+        ]
+    )
+    probe(
+        "markdown-broken-link",
+        {"docs/mixed-links.md": mixed_links_md},
+        1,
+        contains=("broken relative link", "missing-target.md"),
+        excludes=("missing-fenced.md", "missing-inline.md"),
+    )
+
+    probe("env-file-blocked", {".env": "DEMO=1\n"}, 1, contains=(".env [env-file-committed]",))
+    probe(
+        "env-file-production-blocked",
+        {"deploy/.env.production": "DEMO=1\n"},
+        1,
+        contains=("deploy/.env.production [env-file-committed]",),
+    )
+    probe(
+        "env-examples-allowed",
+        {
+            ".env.example": "DEMO=1\n",
+            ".env.sample": "DEMO=1\n",
+            ".env.template": "DEMO=1\n",
+        },
+        0,
+    )
+
+    sample_val = "".join(("AbCdEf", "123456", "7890", "XyZa"))
+    probe(
+        "secret-github-token-blocked",
+        {"docs/deploy-notes.md": "GITHUB_TOKEN=" + sample_val + "\n"},
+        1,
+        contains=("[plaintext-env-secret]", "GITHUB_TOKEN"),
+    )
+    probe(
+        "secret-db-password-blocked",
+        {"notes/app.txt": "DB_PASSWORD=" + sample_val + "\n"},
+        1,
+        contains=("[plaintext-env-secret]", "DB_PASSWORD"),
+    )
+    probe(
+        "secret-placeholder-allowed",
+        {"docs/placeholder.md": "TOKEN=REPLACE_ME_WITH_REAL_VALUE_123456\n"},
+        0,
+    )
+    probe(
+        "secret-tests-skipped",
+        {
+            "tests/test_sample.py": (
+                "GITHUB_TOKEN=" + sample_val + "\nDB_PASSWORD=" + sample_val + "\n"
+            )
+        },
+        0,
+    )
+
+    sqlite_header = b"SQLite format 3\x00" + b"\x00" * 32
+    probe(
+        "binary-db-wal-blocked",
+        {"data/app.sqlite3-wal": b"\x00\x01\x02\x03"},
+        1,
+        contains=("[binary-db-committed]", "data/app.sqlite3-wal"),
+    )
+    probe(
+        "binary-db-sqlite-blocked",
+        {"data/app.sqlite": sqlite_header},
+        1,
+        contains=("[binary-db-committed]", "data/app.sqlite"),
+    )
+    probe("binary-db-fixture-allowed", {"tests/fixtures/sample.sqlite": sqlite_header}, 0)
+
+    def compose_probe(
+        name: str,
+        service_extra: str,
+        env_example: str,
+        expect_rc: int,
+        contains: tuple[str, ...] = (),
+        excludes: tuple[str, ...] = (),
+    ) -> None:
+        probe(
+            name,
+            {
+                "deploy/docker-compose.yml": _compose_text(service_extra),
+                "deploy/.env.example": env_example,
+            },
+            expect_rc,
+            contains=contains,
+            excludes=excludes,
+        )
+
+    compose_probe(
+        "compose-undeclared-var",
+        "    environment:\n      - MISSING_VAR=${MISSING_VAR:?must be set}\n",
+        "DECLARED=1\n",
+        1,
+        contains=("[compose-env-parity]", "MISSING_VAR"),
+    )
+    compose_probe(
+        "compose-duplicate-env-key",
+        "    env_file:\n      - .env\n    environment:\n      - API_TOKEN=${API_TOKEN}\n",
+        "API_TOKEN=REPLACE_ME_WITH_REAL_VALUE_123456\n",
+        1,
+        contains=("[compose-env-parity]", "API_TOKEN", "duplicated"),
+    )
+    compose_probe(
+        "compose-environment-without-env-file-ok",
+        "    environment:\n      - API_TOKEN=${API_TOKEN}\n",
+        "API_TOKEN=REPLACE_ME_WITH_REAL_VALUE_123456\n",
+        0,
+    )
+
+    user_path = "/" + "Users/" + "demo"
+    home_path = "/" + "home/" + "demo"
+    compose_probe(
+        "compose-volume-short-absolute",
+        "    volumes:\n      - " + user_path + "/data:/data\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", user_path),
+    )
+    compose_probe(
+        "compose-volume-short-parent",
+        "    volumes:\n      - ../shared:/data\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "../shared"),
+    )
+    compose_probe(
+        "compose-volume-long-absolute",
+        "    volumes:\n      - type: bind\n        source: " + home_path + "/data\n        target: /data\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", home_path),
+    )
+    compose_probe(
+        "compose-volume-long-parent",
+        "    volumes:\n      - type: bind\n        source: ../shared\n        target: /data\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "../shared"),
+    )
+    compose_probe(
+        "compose-volume-parameterized-ok",
+        "    volumes:\n"
+        "      - ${DATA_ROOT:-/srv/app}:/data\n"
+        "      - type: bind\n"
+        "        source: ${DATA_ROOT:-/srv/app}\n"
+        "        target: /data\n",
+        "DATA_ROOT=/srv/app\n",
+        0,
+    )
+
+    compose_probe(
+        "compose-port-short-single",
+        "    ports:\n      - \"9321\"\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "9321"),
+    )
+    compose_probe(
+        "compose-port-short-host",
+        "    ports:\n      - \"8080:8080\"\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "8080:8080"),
+    )
+    compose_probe(
+        "compose-port-long-no-host-ip",
+        "    ports:\n      - target: 9321\n        published: 9321\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "9321"),
+    )
+    compose_probe(
+        "compose-port-long-public-host",
+        "    ports:\n      - target: 9321\n        published: 9321\n        host_ip: 0.0.0.0\n",
+        "",
+        1,
+        contains=("[compose-env-parity]", "loopback"),
+    )
+    compose_probe(
+        "compose-port-loopback-ok",
+        "    ports:\n      - \"127.0.0.1:9321:9321\"\n      - \"[::1]:9322:9322\"\n",
+        "",
+        0,
+    )
+    compose_probe(
+        "compose-port-env-bound-ok",
+        "    ports:\n      - \"${BIND_HOST:-127.0.0.1}:9323:9323\"\n",
+        "BIND_HOST=127.0.0.1\n",
+        0,
+    )
+    compose_probe(
+        "compose-port-long-loopback-ok",
+        "    ports:\n      - target: 9324\n        published: 9324\n        host_ip: 127.0.0.1\n",
+        "",
+        0,
+    )
+
+    probe("config-json-valid", {"config/settings.json": '{"mode": "demo", "retries": 3}\n'}, 0)
+    probe(
+        "config-json-invalid",
+        {"config/broken.json": '{\n  "mode": "demo",\n  "retries": 3,\n}\n'},
+        1,
+        contains=("[config-json]",),
+        regexes=(r"config/broken\.json:\d+:\d+ \[config-json\]",),
+    )
+    return issues
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Render and validate all 5 project-template stack combinations.")
+    parser = argparse.ArgumentParser(
+        description="Render and validate all 5 project-template stack combinations plus universal gate probes."
+    )
     parser.parse_args()
 
     all_issues: list[str] = []
@@ -330,6 +660,10 @@ def main() -> int:
             case_dir.mkdir(parents=True, exist_ok=True)
             render_case(ctx, case_dir)
             all_issues.extend(verify_case(ctx, case_dir))
+        probe_base = tmp_path / "_gate_probe_base"
+        probe_base.mkdir(parents=True, exist_ok=True)
+        render_case(MATRIX[0], probe_base)
+        all_issues.extend(check_gate_probes(probe_base, tmp_path / "_gate_probes"))
 
     if all_issues:
         print(f"FAIL: {len(all_issues)} template issue(s) found:")
@@ -338,7 +672,8 @@ def main() -> int:
         return 1
 
     print(
-        f"PASS: rendered and verified all {len(MATRIX)} stack combinations + snapshot + doctor + check_repo + commit-msg gates."
+        f"PASS: rendered and verified all {len(MATRIX)} stack combinations + snapshot + doctor + "
+        "check_repo + Python 3.9 AST + commit-msg + universal gate probes."
     )
     return 0
 

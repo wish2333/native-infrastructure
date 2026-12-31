@@ -4,7 +4,15 @@
 
 ## 1. 统一仓库门禁：`check_repo.py`
 
-提交前校验 `AGENTS.md` 体积与行数预算、通用敏感边界与文档相对链接；加 `--with-doctor` 时额外只读调用 `item.py doctor --json` 并将 `.scratch/` 问题并入门禁（发版与收尾必跑）：
+提交前校验 `AGENTS.md` 体积与行数预算、通用敏感边界与文档相对链接（忽略围栏代码块与行内代码）。以下通用门禁按匹配文件是否存在自动触发，无相关文件时零报错：
+
+- `env-file-committed`：拦截被追踪的真实 `.env` 文件（放行 `.env.example`、`.env.sample`、`.env.template` 及 `*.example` / `*.sample` / `*.template`）。
+- `plaintext-env-secret`：拦截疑似明文凭据赋值（占位符白名单与 `tests/` 样例放行）。
+- `binary-db-committed`：拦截被提交的 SQLite / DB 二进制文件（`tests/fixtures/` 白名单）。
+- `compose-env-parity`：存在 `deploy/` 或根目录 compose 文件时，校验同目录 `.env.example` 变量声明、重复环境键、宿主机绑定路径与端口回环绑定。
+- `config/*.json`：仅做标准库 JSON 语法校验，报错定位到文件与行列，不做业务 schema 校验。
+
+加 `--with-doctor` 时额外只读调用 `item.py doctor --json` 并将 `.scratch/` 问题并入门禁（发版与收尾必跑）：
 
 ```bash
 python3 scripts/check_repo.py                 # 扫描全仓可跟踪文件
