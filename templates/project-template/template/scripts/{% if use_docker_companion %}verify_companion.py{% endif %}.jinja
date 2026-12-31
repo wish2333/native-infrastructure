@@ -219,6 +219,21 @@ def _list_items(children: list[tuple[int, int, str]]) -> list[list[tuple[int, in
     return items
 
 
+def _block_items(
+    block: tuple[int, int, str, list[tuple[int, int, str]]]
+) -> list[list[tuple[int, int, str]]]:
+    lineno, indent, inline, children = block
+    value = inline.strip()
+    if value.startswith("[") and value.endswith("]"):
+        items: list[list[tuple[int, int, str]]] = []
+        for part in _split_flow_parts(value[1:-1]):
+            content = part.strip()
+            if content:
+                items.append([(lineno, indent, content)])
+        return items
+    return _list_items(children)
+
+
 def _split_flow_parts(text: str) -> list[str]:
     parts: list[str] = []
     current: list[str] = []
@@ -469,11 +484,11 @@ def check_env(compose_path: Path, env_path: Path, required_keys: list[str]) -> l
                     issues.append(message)
         volume_block = _find_key_block(service_lines, "volumes")
         if volume_block is not None:
-            for item in _list_items(volume_block[3]):
+            for item in _block_items(volume_block):
                 issues.extend(_check_volume_item(compose_name, item))
         port_block = _find_key_block(service_lines, "ports")
         if port_block is not None:
-            for item in _list_items(port_block[3]):
+            for item in _block_items(port_block):
                 issues.extend(_check_port_item(compose_name, item))
     return issues
 
