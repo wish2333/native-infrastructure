@@ -104,9 +104,30 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
   - **Home 主聊天**：日常轻巡检、快速问答、状态查看、路由分流；
   - **独立聊天窗口（`--chat new`）**：满足立项条件（仓库改动、专项方案设计、多步交付、长周期调查）的项目制/专题任务。
 
-**触发动作**：启用窗口分流的 Bot 在 Home 主聊天收到此类项目制/专题任务时，在提醒的同时直接另开独立聊天窗口交接，由新窗口建立 Orca 事项（`orca bot item add`）推进，并在 Home 主聊天回复一行跳转说明。这样可避免执行任务缺少 Orca 事项，或长任务污染主聊天上下文。
+**硬规则：先判定当前聊天身份，再决定是否开新窗。** 触发分流前必须运行 `orca bot chats --json` 查看当前聊天条目（Bot 聊天内省略 `--bot`，终端内加 `--bot <本 Bot 名称>`），取 `self: true` 的条目，或 `id` 等于环境变量 `ORCA_AGENT_SESSION_ID` 的条目：
 
-另开独立聊天窗口的命令：`orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'`。`--chat new` 会用 `--subject` 生成新聊天的标题。
+- 该条目 `home: true` 或带 `homeOf` 字段：当前是 **Home 主聊天**。才可按既有规则在提醒的同时执行下方 `--chat new` 另开独立聊天窗口交接，由新窗口建立 Orca 事项（`orca bot item add`）推进，并在 Home 主聊天回复一行跳转说明。这样可避免执行任务缺少 Orca 事项，或长任务污染主聊天上下文。
+- 该条目 `home: false` 且无 `homeOf`：当前已在 **独立聊天窗口**（聊天标题为 `Home` 也不算 Home 主聊天）。此时收到项目制/专题任务，禁止再次执行 `--chat new`，也不得要求 owner 另开独立窗口；直接在当前窗口 `orca bot item add` 立项并推进，需要时派隔离工作树工作者。
+- 无法判定当前条目：按独立聊天窗口处理，禁止开新窗。
+
+判定命令示例（输出 `HOME` 才允许执行 `--chat new`；输出 `INDEPENDENT` 就直接在当前窗口立项）：
+
+```bash
+orca bot chats --json | python3 -c '
+import json, os, sys
+data = json.load(sys.stdin)
+chats = (data.get("result") or {}).get("chats") or []
+sid = os.environ.get("ORCA_AGENT_SESSION_ID")
+me = next((c for c in chats if c.get("self")), None) or next((c for c in chats if sid and c.get("id") == sid), None)
+if not me:
+    print("INDEPENDENT (无法判定当前条目，按独立窗口处理)")
+else:
+    is_home = bool(me.get("home")) or bool(me.get("homeOf"))
+    print("HOME" if is_home else "INDEPENDENT", me.get("id", ""), me.get("title", ""))
+'
+```
+
+另开独立聊天窗口的命令（仅当前确为 Home 主聊天时执行）：`orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'`。`--chat new` 会用 `--subject` 生成新聊天的标题。
 
 ### 常用 Orca 派发命令
 
@@ -146,7 +167,10 @@ Orca 的 Bot Home 是 `~/.orca/bots/<bot-name>/`，不要放到项目仓里，�
 - **`domain-owner`（`<领域/主机名>运维`、`<领域/主机名>管理`）**：默认启用 Home 主聊天与独立聊天窗口分流。
   - **Home 主聊天**：日常轻巡检、快速问答、状态查看、路由分流。
   - **独立聊天窗口（`--chat new`）**：满足立项条件（仓库改动、专项方案设计、多步交付、长周期调查）的项目制/专题任务。
-- **触发动作**：在 Home 主聊天收到此类项目制/专题任务时，在提醒的同时执行 `orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'` 另开独立聊天窗口交接，由新窗口 `orca bot item add` 立项并推进，Home 主聊天只回复一行跳转说明。
+- **硬规则：先判定当前聊天身份，再决定是否开新窗**。触发分流前必须运行 `orca bot chats --json` 查看当前聊天条目（`self: true`，或 `id` 等于 `ORCA_AGENT_SESSION_ID`）：该条目 `home: true` 或带 `homeOf` 才是 Home 主聊天；`home: false` 说明当前已在独立聊天窗口（标题为 `Home` 也不算 Home）。
+  - **当前是 Home 主聊天**：在提醒的同时执行 `orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'` 另开独立聊天窗口交接，由新窗口 `orca bot item add` 立项并推进，Home 主聊天只回复一行跳转说明。
+  - **当前是独立聊天窗口**：禁止再次执行 `--chat new`，也不得要求 owner 另开独立窗口；直接在当前窗口 `orca bot item add` 立项并推进（需要时派隔离工作树工作者）。
+  - **判定命令**：`orca bot chats --json | python3 -c 'import json,os,sys; d=json.load(sys.stdin); cs=(d.get("result") or {}).get("chats") or []; sid=os.environ.get("ORCA_AGENT_SESSION_ID"); me=next((c for c in cs if c.get("self")), None) or next((c for c in cs if sid and c.get("id")==sid), None); print("INDEPENDENT" if not me else ("HOME" if (me.get("home") or me.get("homeOf")) else "INDEPENDENT"))'`；输出 `HOME` 才允许 `--chat new`，输出 `INDEPENDENT` 或无法判定当前条目时按独立窗口处理、禁止开新窗。
 
 ## 可选本机外部通道（按需填写，无则省略）
 - 若本机启用了桌面端对话桥、高分生图等外部通道，只在此登记简短指针（适用场景、队列并发/串行边界、是否回读与已知限制），完整操作手册集中放本机私有文档单一事实源，不在多只 Bot 重复复制，也不写入公开模板。
@@ -185,7 +209,7 @@ python3 scripts/audit_orca_bots.py --bot <bot-name>
 - 新建 Bot 的对话能正常响应，并只读跑通项目门禁。
 - `python3 scripts/audit_orca_bots.py --bot <bot-name>` 退出码为 0：`MEMORY.md` 在 3 KB 内且无重复/断链，`SOUL.md` 无 `origin: original` 残留与未替换占位符，`memory/orchestration.md` 与模板 SHA-256 一致，基础文件与 `agent-card.yaml` 的 `project_manifest` 指针存在，慢变定位卡 ≤ 50 行 / 2.5 KB 且无断链。
 - `<bot-home>/memory/<project-slug>-overview.md` 已生成为慢变定位卡（≤ 50 行 / 2.5 KB，无残留 `project-overview.md` 占位模板），`<bot-home>/memory/host-runtime.md` 已按本机可用模型填好三级分级下沉映射，`MEMORY.md` 有对应索引与派发规则入口且 ≤ 3 KB。
-- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、4 项派发首段、聊天窗口分流规则与 5 条宿主防呆口径（见「Orca 宿主专有边界与代际防呆」），核对与仓库实际输出及规范一致。
+- 让 Bot 现场运行 `python3 <project-repo>/scripts/item.py snapshot --json` 复述当前分支/提交、活跃本地工作包、门禁命令与结果，并复述慢变定位卡要点、派发工作者（Worker）的角色前缀、4 项派发首段、聊天窗口分流规则（含先判定当前聊天身份再决定是否开新窗）与 5 条宿主防呆口径（见「Orca 宿主专有边界与代际防呆」），核对与仓库实际输出及规范一致。
 - 项目仓 `git status` 干净，说明 Bot 没有直接改仓内文件。
 
 需要调整默认 agent/model/effort 时：
@@ -203,3 +227,4 @@ orca bot set --bot <bot-name> --agent <agent> --model <id> --effort <level>
 - **误改了 `AGENTS.md`/`CLAUDE.md`/`bot.json`**：Orca 会覆盖这些文件，规则写到 `SOUL.md`、`MEMORY.md` 或 `memory/` 下。
 - **直接手改 `MEMORY.md` 后被还原**：删改旧条目必须使用 `orca bot memory forget --fact '<该行原文>'`，再写入新事实；不要绕过宿主直接改文件。
 - **`audit_orca_bots.py` 报 `orchestration.md` 与模板不一致**：从模板原样重新复制该文件，不要手改同步副本。
+- **在独立聊天窗口里又被要求另开独立窗口**：先按「聊天窗口分流」的判定命令核实当前聊天条目；`home: false`（无 `homeOf`）时当前已是独立窗口，直接就地 `orca bot item add` 立项推进，不要再执行 `--chat new`。
