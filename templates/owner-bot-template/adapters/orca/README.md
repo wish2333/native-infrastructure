@@ -141,7 +141,12 @@ Orca 与可选外部桌面端共用同一套三层职责映射：
 
 ### 全 Bot 活跃 Item 条件巡查
 
-使用主仓只读脚本 `scripts/check_orca_items.py`（零硬编码本机路径）配合 Orca 自动化 `--precheck` 做全 Bot 活跃 Item 条件巡查。`--precheck` 命中需告警的新事件或异常时输出紧凑 JSON 并以退出码 `0` 结束，无命中时以退出码 `1` 结束，且默认不写状态文件。
+通用检测条件与巡检闭环以 [`../../memory/orchestration.md`](../../memory/orchestration.md) 第八节为准；本适配层只记录 Orca 专有落地入口，不重复抄写通用 4 条规则。
+
+`scripts/check_orca_items.py`（零硬编码本机路径）是上述规范在 Orca 宿主的参考实现，只读调用 `orca bot list --json` 与 `orca bot item list --bot <name> --json`：
+
+- `--precheck`：供 Orca 自动化调度使用。命中需告警的新事件或异常时输出紧凑 JSON 并以退出码 `0` 结束；无命中时以退出码 `1` 结束，且默认不写状态文件，供调度器静默跳过。
+- `--commit-state`：仅在执行阶段汇总完成后提交 `(事项标识, 版本号, 异常类别)` 去重游标，并清理已关闭事项记录。首次建立基线可用 `--init`。
 
 ### 常用 Orca 派发命令
 

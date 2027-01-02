@@ -76,7 +76,7 @@ origin: adapted
      --kind periodic --period-start <起> --period-end <止> --snapshot-counts --confirm-close
    ```
    并同步更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。若本周期尚未闭环则暂不落账，待人工触发闭环后再登记。
-5. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），按两段式闭环推进，并保留 3 条硬约束：
+5. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），按两段式闭环推进（任务书、底稿与定稿骨架见 [`docs/examples/cycle-analysis-template.md`](../docs/examples/cycle-analysis-template.md)），并保留 3 条硬约束：
    - **上半场：初步分析（轻量执行档，只交硬底座）**：固定输出 4 块：
      1. 增量刷新与门禁实跑原文。
      2. 上一周期整改项的实盘回访状态（已根治或复发）。
