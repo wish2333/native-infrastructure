@@ -180,6 +180,30 @@ class CycleAuditTests(unittest.TestCase):
         turns2, empty2, _ = cycle_audit._analyze_manual_turns(text2)
         self.assertEqual((turns2, empty2), (1, 1))
 
+    def test_long_frontmatter_over_2500_chars_parsed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "archive"
+            turn_models = ", ".join(f'"model-{i}"' for i in range(260))
+            frontmatter = (
+                "---\n"
+                'source: "codex"\n'
+                f"turn_models: [{turn_models}]\n"
+                'date: "2026-12-29"\n'
+                "message_count: 42\n"
+                "---\n"
+            )
+            self.assertGreater(len(frontmatter), 2500)
+            md_path = archive / "codex" / "20261230_long_frontmatter.md"
+            md_path.parent.mkdir(parents=True)
+            md_path.write_text(frontmatter + ("非 frontmatter 正文。\n" * 2000), encoding="utf-8")
+
+            data = run_audit(archive, root / "state", "--since", "2026-12-29", "--until", "2026-12-29")
+            self.assertEqual(data["in_period"]["files"], 1)
+            self.assertEqual(data["in_period"]["messages"], 42)
+            self.assertEqual(data["unnormalized"]["files"], 0)
+            self.assertEqual(cycle_audit._parse_frontmatter("普通正文\n" * 100000), {})
+
     def test_normalize_single_note_doc_and_move_raw(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

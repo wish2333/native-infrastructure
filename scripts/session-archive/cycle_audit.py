@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import json
 import os
 import re
@@ -61,17 +62,21 @@ def _load_defaults(config_arg: str | None) -> tuple[Path, Path]:
 
 
 def _parse_frontmatter(text: str) -> dict[str, str]:
-    if not text.startswith("---\n"):
-        return {}
-    end = text.find("\n---", 4)
-    if end == -1:
+    if not (text.startswith("---\n") or text.startswith("---\r\n")):
         return {}
     out: dict[str, str] = {}
-    for line in text[4:end].splitlines():
+    closed = False
+    for lineno, raw_line in enumerate(io.StringIO(text), 1):
+        if lineno == 1:
+            continue
+        line = raw_line.rstrip("\r\n")
+        if line.strip() == "---":
+            closed = True
+            break
         if ":" in line and not line.startswith((" ", "\t")):
             k, v = line.split(":", 1)
             out[k.strip()] = v.strip().strip("\"'")
-    return out
+    return out if closed else {}
 
 
 def _read_manual_markdown(path: Path) -> tuple[str, list[str]]:
@@ -288,7 +293,7 @@ def _cmd_audit(args: argparse.Namespace, archive_dir: Path, state_dir: Path) -> 
                 continue
 
             text = path.read_text(encoding="utf-8", errors="replace")
-            fm = _parse_frontmatter(text[:1500])
+            fm = _parse_frontmatter(text)
             msg_cnt = int(fm["message_count"]) if fm.get("message_count", "").isdigit() else 0
             date_str = fm.get("date", "")
             if not date_str:
