@@ -129,6 +129,20 @@ else:
 
 另开独立聊天窗口的命令（仅当前确为 Home 主聊天时执行）：`orca orchestration send --to bot:<本 Bot 名称> --chat new --type handoff --subject '<专题主题>' --body '<任务目标与指向>'`。`--chat new` 会用 `--subject` 生成新聊天的标题。
 
+#### 统一三层映射（Orca 与可选外部桌面端）
+
+Orca 与可选外部桌面端共用同一套三层职责映射：
+
+| 层级 | 角色 | Orca 形态 | 可选外部桌面端形态 | 交付边界 |
+|---|---|---|---|---|
+| 第 1 层 | Owner（负责人） | Bot Home Chat（`home: true`） | 不适用 | 统筹目标、集中审批与最终验收 |
+| 第 2 层 | Leader（核心工作主责） | Side Chat（独立聊天窗口，`home: false`） | 手动任务模式，承接 `.scratch/<slug>/` 工作包 | 只交货 `resolved`，交回第 1 层 Home Chat 过四关验收 |
+| 第 3 层 | Worker（工作者） | 受监督 Worker（`worker-start`） | 单点查证或桥接通道 | 外部资料检索、独立盲审、生图等窄边界任务 |
+
+### 全 Bot 活跃 Item 条件巡查
+
+使用主仓只读脚本 `scripts/check_orca_items.py`（零硬编码本机路径）配合 Orca 自动化 `--precheck` 做全 Bot 活跃 Item 条件巡查。`--precheck` 命中需告警的新事件或异常时输出紧凑 JSON 并以退出码 `0` 结束，无命中时以退出码 `1` 结束，且默认不写状态文件。
+
 ### 常用 Orca 派发命令
 
 - 启动工作者：`orca orchestration worker-start --worktree <selector|new-child> [--repo <selector>] --agent <agent> [--model <id>] [--item <n>] --task-title '<角色·标题>' --spec-file <BRIEF路径>`
