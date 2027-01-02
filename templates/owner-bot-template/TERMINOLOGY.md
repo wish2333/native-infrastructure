@@ -33,7 +33,10 @@ origin: original
 | 规格文档 | `spec.md` | 需求/接口/技术规格文档，不等于派发任务书 |
 | 任务书 | `BRIEF.md` | 单次派发指令，对应宿主派发参数（如 Orca `--spec-file`） |
 | 派发记录 | `Dispatch` | 单次派发实例记录（如 Orca `dispatch:<id>`） |
-| 工作者 | `Worker` | 独立受监督执行主体 |
+| 负责人 | `Owner` | 第 1 层统筹主控 |
+| 核心工作主责 | `Leader` | 第 2 层专项独立主责 |
+| 独立聊天窗口 | `Side Chat` | 承载第 2 层专项推进的独立会话，区别于统筹主窗口 |
+| 工作者 | `Worker` | 第 3 层独立受监督执行主体 |
 | 子智能体 | `subagent` | 当前会话内拉起的子智能体 |
 | Agent 运行时 | `Agent runtime` | 承载 Bot 会话并执行工具的 Agent CLI 运行时，由本机按实际安装与启用的产品填写 |
 | 工作树 | `worktree` | Git 分支隔离目录 |
