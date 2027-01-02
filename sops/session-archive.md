@@ -22,7 +22,7 @@ origin: adapted
 
 ## 导出
 
-日常增量刷新只执行以下步骤 1–3，严禁顺手运行 `cycle_audit.py record-cycle` 关账；正式周期关账仅在人类 owner 明确要求后执行（见下方「周期分析与规则晋升闭环」第 4 步）。
+日常增量刷新只执行以下步骤 1–3，严禁顺手运行 `cycle_audit.py record-cycle` 关账；正式周期关账仅在人类 owner 明确要求后执行（见下方「周期分析与规则晋升闭环」第 5 步）。
 
 1. 运行增量刷新（逐源导出上游 + Hermes、Orca Bot 与 subagent 会话；加 `--snapshot-bots` 可选追加本机 Orca Bot 配置快照）：
    ```bash
@@ -61,7 +61,7 @@ origin: adapted
 
 ## 周期分析与规则晋升闭环
 
-每轮正式周期归档后按以下顺序收口（`record-cycle` 必须放在最后且经人工确认，确保 `cycles.json` 的收尾水位与快照覆盖全部自动与手动文件）：
+每轮周期按以下顺序收口与复盘（`record-cycle` 关账须在按需周期复盘与整改完成后、且经人类 owner 明确发令后执行，确保 `cycles.json` 的收尾水位与快照覆盖全部自动、手动与复盘整改期间新增的文件）：
 
 1. **自动刷新**：运行 `refresh_archive.py --snapshot-bots`（`cherry_studio` 默认跳过），核对末尾输出的非受管/手工变动提示，确认没有漏登的手工落盘文件。
 2. **手动源标准化入库**：若有手动导出，运行 `cycle_audit.py normalize-manual` 写入 `archive/manual-chats/<batch>/`，并用 `--move-raw-to <ai_home>/.local/session-archive/raw-manual/<batch>` 将原始 `.md`/`.zip` 移出 `archive/`（不留在 `archive/` 下双存），核查分叉共享前缀与 `_No content_` 空回复。
@@ -70,13 +70,7 @@ origin: adapted
    python3 scripts/session-archive/cycle_audit.py audit --since-last-cycle --since <起> --until <止>
    ```
    确认 `unnormalized == 0`（无日期/无 frontmatter 文件与 `archive/` 下原始投放目录必须归零）；跨源镜像（如 Orca 与底层执行器双源重复）由人工按 `session_id`/日期复核高体量会话，`audit` 不自动剔除跨源镜像。`backfill` 桶单列水位之后修改的旧日期文件（可能是历史回溯或旧线程续聊），人工核验归属。
-4. **周期收尾落账（人工触发）**：仅在人类 owner 显式要求「关闭本周期 / 关账」后执行，日常增量刷新禁止运行；`periodic` 缺少 `--confirm-close` 会以退出码 `2` 拒绝写入。命令在 `<state_dir>/cycles.json` 登记具名周期快照（同时记录 `captured_at` 与 `closed_at`，区分 `periodic`、`initial`、`backfill`、`maintenance`）：
-   ```bash
-   python3 scripts/session-archive/cycle_audit.py record-cycle <id> \
-     --kind periodic --period-start <起> --period-end <止> --snapshot-counts --confirm-close
-   ```
-   并同步更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。若本周期尚未闭环则暂不落账，待人工触发闭环后再登记。
-5. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），按两段式闭环推进（任务书、底稿与定稿骨架见 [`docs/examples/cycle-analysis-template.md`](../docs/examples/cycle-analysis-template.md)），并保留 3 条硬约束：
+4. **按需周期复盘**：在 `.local/session-archive/analysis/` 按需产出精简周期复盘（可单篇，不凑篇幅，不强制两份固定长报告），按两段式闭环推进（任务书、底稿与定稿骨架见 [`docs/examples/cycle-analysis-template.md`](../docs/examples/cycle-analysis-template.md)），并保留 3 条硬约束：
    - **上半场：初步分析（轻量执行档，只交硬底座）**：固定输出 4 块：
      1. 增量刷新与门禁实跑原文。
      2. 上一周期整改项的实盘回访状态（已根治或复发）。
@@ -86,10 +80,17 @@ origin: adapted
      1. 接手第一步必须按事件卡回查一手原话与代码或配置；未核验不得发问。
      2. 对照历史周期分析报告、`docs/opinions/` 公开判断锚点与观察池做跨周期 5 Whys 归因，同时判断是否需补充或更新既有观点资产；跨 Bot 复现的系统缺口不得按“单域已修”销项。
      3. 按 [`sops/rule-promotion.md`](rule-promotion.md) 的三层防呆优先级决定每条结论的落点，并单列「① 减法清单」与「② 不改观察名单」。
+     4. **不催关账红线**：深度探讨与整改落地全程在“未关账”状态下推进；探讨窗口事项的准出标准不得混入“是否关账”，期间及收尾时不得主动追问或催促人类 owner 关账；讨论与整改完成后只关闭讨论事项本身，待人类 owner 另行发起补跑与关账。
    - 硬约束：
      1. **分析与改规则物理隔断**：周期分析报告不得附带修改模板或 SOP 或 Bot 规则的 P0/P1/P2 执行单；确需修改持久规则的条款必须按 [`sops/rule-promotion.md`](rule-promotion.md) 写入独立私有候选单，由另一次独立会话审批，不得在分析会话内顺手改模板。
      2. **强制「减法清单」与「不改观察名单」**：每份周期分析必须单列「① 减法清单（本周期引发阻力、过时或重复、宜删减的既有规则/模板/记忆）」与「② 不改观察名单（单次偶发翻车或模型代际补丁，本周期显式不入模板/SOP）」。
      3. **实盘反核验**：涉及文件数、门禁结果、Bot 状态或规则条文的每条事实结论，必须基于当轮只读命令输出或精确 `路径:行号`，不得仅凭会话二手摘要落笔。
+5. **事后补跑刷新与周期收尾落账（人工触发）**：仅在人类 owner 完成本周期调整并显式发令「补跑并关闭本周期 / 关账」后执行，日常增量刷新禁止运行。先补跑一次 `refresh_archive.py --snapshot-bots`，把深度探讨与整改期间的会话纳入归档，并复跑 `cycle_audit.py audit` 确认 `unnormalized == 0`；再执行 `record-cycle` 登记具名周期快照（同时记录 `captured_at` 与 `closed_at`，区分 `periodic`、`initial`、`backfill`、`maintenance`；`periodic` 缺少 `--confirm-close` 会以退出码 `2` 拒绝写入）：
+   ```bash
+   python3 scripts/session-archive/cycle_audit.py record-cycle <id> \
+     --kind periodic --period-start <起> --period-end <止> --snapshot-counts --confirm-close
+   ```
+   并同步更新 `.local/session-archive/index.md`（单列新源首次历史回溯）。若本周期尚未闭环则暂不落账，待人工触发闭环后再登记。
 6. **规则晋升**：将经跨周期实证的候选边界按 [`sops/rule-promotion.md`](rule-promotion.md) 送审晋升（独立于分析会话）。
 
 ## 验收
